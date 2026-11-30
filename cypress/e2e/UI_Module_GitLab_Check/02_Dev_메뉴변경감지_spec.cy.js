@@ -407,6 +407,114 @@ describe('로그캐치 사이트 테스트', () => {
 
 
     // ==========================================
+    // [2.9.10.0 추가] 상단 헤더 감지 — 아이콘 줄 (내부 파일 다운로드 · 대시보드 · 관리자 · 언어 · 테마 · 사용자)
+    //   2.9.10.0 에서 언어 선택이 「내 정보」 팝업에서 상단 헤더로 옮겨졌는데(!1594-7) 사이드 메뉴 · 탭만 보던 감지가 놓침 (11-30)
+    //   - 헤더 오른쪽(화면 폭 55% 오른쪽 · 위 80px 안) 아이콘 · 글자를 모아 기준(fixtures/header-baseline.json)과 비교
+    //   - 언어 아이콘 · 사용자 이름을 눌러 펼친 목록도 비교 (펼치기만 · 고르지 않고 Esc). 테마 단추는 누르지 않음
+    //   - 기준 파일이 없으면 이번 결과만 cypress/results/header-snapshot.json 에 남기고 비교는 건너뜀
+    // ==========================================
+    const headerSnap = {};
+    const _tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const _vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const inHeader = (el, win) => {
+      // 마우스를 올려 뜬 툴팁 글자(.v-tooltip__content)만 제외 — 아이콘을 감싼 .v-tooltip 자체는 제외하면 안 됨 (11-30 2차 : 헤더가 0개로 잡힘)
+      if (el.closest('.v-tooltip__content, [role="tooltip"]')) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.top >= 0 && r.bottom <= 80 && r.left >= win.innerWidth * 0.55;
+    };
+    // 아이콘 이름 : g-I 로 시작하는 class(제품 아이콘 글꼴) 또는 material 아이콘 글자
+    const iconName = (el) => {
+      const g = (String(el.className || '').match(/\bg-I[A-Za-z0-9_]+/) || [])[0];
+      if (g) return g;
+      if (/material-icons|v-icon/.test(String(el.className || ''))) return _tx(el);
+      return '';
+    };
+    const headerItems = ($body, win) => {
+      const out = [];
+      $body.find('i, .v-icon, [class*="g-I"]').filter((i, e) => _vis(e) && inHeader(e, win)).each((i, e) => {
+        const nm = iconName(e);
+        if (!nm) return;
+        const holder = e.closest('button, a, [role="button"], .v-btn') || e;
+        const tip = holder.getAttribute('title') || holder.getAttribute('aria-label') || '';
+        // 지금 상태에 따라 바뀌는 부분은 지움 : 테마 단추(라이트/다크 모드로 전환) · 언어 단추의 현재 언어
+        if (/모드로 전환/.test(tip)) { out.push('테마 전환(라이트/다크)'); return; }
+        out.push((tip ? `${nm} (${tip})` : nm).replace(/\(언어:\s*[^)]*\)/, '(언어)'));
+      });
+      // 아이콘이 아닌 글자 (예: ADMIN 님)
+      $body.find('span, div, a, button')
+        .filter((i, e) => _vis(e) && inHeader(e, win) && e.children.length === 0 && _tx(e) && !iconName(e) && _tx(e).length <= 20)
+        .each((i, e) => { out.push(`글자:${_tx(e)}`); });
+      return [...new Set(out)];
+    };
+    // 열린 펼침 목록 닫기 : Esc 로 안 닫히는 목록이 있어(11-30 첫 실행 — 열린 채로 남아 서브메뉴 감지에 섞임) 화면 오른쪽 아래 빈 곳 클릭
+    const closeMenus = () => cy.get('body').then(($b) => {
+      if (!$b.find('.v-menu__content.menuable__content__active').filter((i, e) => _vis(e)).length) return;
+      cy.get('body').type('{esc}', { force: true });
+      cy.get('body').click('bottomRight', { force: true });
+      cy.wait(800);
+      cy.get('.v-menu__content.menuable__content__active').filter(':visible').should('have.length', 0);
+    });
+    // 헤더 요소를 눌러 새로 펼쳐진 목록 글자만 모으기 (고르지 않고 닫음)
+    const openAndList = (label, key, pick) => {
+      closeMenus();
+      cy.window().then((win) => cy.get('body').then(($b) => {
+        const el = $b.find('i, .v-icon, [class*="g-I"], span, div, a, button').filter((i, e) => _vis(e) && inHeader(e, win) && pick(e))[0];
+        if (!el) { headerSnap[label][key] = '없음'; return; }
+        const before = new Set($b.find('.v-menu__content.menuable__content__active').toArray());
+        const holder = el.closest('button, a, [role="button"], .v-btn') || el;
+        cy.wrap(holder).click({ force: true });
+        cy.wait(1200);
+        cy.get('body').then(($b2) => {
+          const items = $b2.find('.v-menu__content.menuable__content__active').filter((i, e) => _vis(e) && !before.has(e))
+            .find('.v-list__tile__title, [role="menuitem"], [role="option"]').filter((i, e) => _vis(e))
+            .toArray().map(_tx).filter(Boolean);
+          headerSnap[label][key] = [...new Set(items)];
+          // 닫기 1순위 : 같은 단추를 한 번 더 눌러 접기 → 그래도 남으면 closeMenus
+          if ($b2.find('.v-menu__content.menuable__content__active').filter((i, e) => _vis(e)).length) {
+            cy.wrap(holder).click({ force: true });
+            cy.wait(800);
+          }
+        });
+        closeMenus();
+      }));
+    };
+    const detectHeader = (label) => {
+      dismissAlerts();
+      headerSnap[label] = {};
+      cy.window().then((win) => cy.get('body').then(($b) => { headerSnap[label].아이콘 = headerItems($b, win); }));
+      openAndList(label, '언어목록', (e) => iconName(e) === 'language');
+      openAndList(label, '사용자메뉴', (e) => !iconName(e) && /님$/.test(_tx(e)) && _tx(e).length <= 20);
+      closeMenus(); // 다음 단계(서브메뉴 감지)에 목록이 섞이지 않도록
+      cy.then(() => {
+        cy.log(`🧭 [${label}] 상단 헤더 : ${(headerSnap[label].아이콘 || []).join(' · ')}`);
+        cy.log(`   └ 언어 목록 : ${[].concat(headerSnap[label].언어목록).join(', ')} / 사용자 메뉴 : ${[].concat(headerSnap[label].사용자메뉴).join(', ')}`);
+        cy.writeFile('cypress/results/header-snapshot.json', headerSnap);
+      });
+    };
+    const compareHeader = () => cy.task('readDirectory', 'cypress/fixtures').then((files) => {
+      if (!files.includes('header-baseline.json')) {
+        cy.log('ℹ️ 상단 헤더 기준 파일(fixtures/header-baseline.json) 없음 → 이번 결과(results/header-snapshot.json)만 남기고 비교 생략');
+        return;
+      }
+      cy.fixture('header-baseline.json').then((base) => {
+        Object.keys(headerSnap).forEach((label) => {
+          ['아이콘', '언어목록', '사용자메뉴'].forEach((key) => {
+            const cur = Array.isArray(headerSnap[label][key]) ? headerSnap[label][key] : [];
+            const old = Array.isArray((base[label] || {})[key]) ? base[label][key] : [];
+            const { added, removed } = compare(cur, old);
+            const where = key === '아이콘' ? '(상단 헤더)' : `(상단 헤더 > ${key})`;
+            if (added.length) { allDiffs.push({ mode: label, menu: where, type: 'added', items: added }); cy.log(`🆕 [${label}] ${where} 추가: ${added.join(', ')}`); }
+            if (removed.length) { allDiffs.push({ mode: label, menu: where, type: 'removed', items: removed }); cy.log(`❌ [${label}] ${where} 삭제: ${removed.join(', ')}`); }
+          });
+        });
+        const hd = allDiffs.filter((d) => /상단 헤더/.test(d.menu));
+        cy.writeFile('cypress/results/header-diff.json', hd);
+        if (!hd.length) cy.log('✅ 상단 헤더 기준 대비 변경 없음');
+      });
+    });
+
+
+    // ==========================================
     // STEP 1: 로그인
     // ==========================================
     // 대상 서버: 기본 .71 (GitLab 신규 빌드). 다른 서버는 실행 시 --env HOST=10.10.54.xx
@@ -450,6 +558,9 @@ describe('로그캐치 사이트 테스트', () => {
     cy.url({ timeout: 10000 }).should('not.include', '/login');
     cy.wait(3000); // 화면 안정화 대기
 
+    // [2.9.10.0 추가] 상단 헤더 감지 (일반 모드)
+    detectHeader('일반');
+
 
     // ==========================================
     // STEP 2: [일반 모드] 메뉴 감지
@@ -466,6 +577,9 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(3000);
     cy.log('✅ 관리자 페이지 진입 완료');
 
+    // [2.9.10.0 추가] 상단 헤더 감지 (관리자 모드)
+    detectHeader('관리자');
+
 
     // ==========================================
     // STEP 4: [관리자 모드] 메뉴 감지
@@ -479,6 +593,9 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('##################### 📊 전체 메뉴 점검 결과 #####################');
     printSummary(userResult);
     printSummary(adminResult);
+
+    // [2.9.10.0 추가] 상단 헤더 기준 비교 → allDiffs 에 합침
+    compareHeader();
 
     cy.then(() => {
       cy.writeFile('cypress/results/menu-all-diff.json', allDiffs);

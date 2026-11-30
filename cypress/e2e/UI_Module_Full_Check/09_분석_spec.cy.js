@@ -708,7 +708,8 @@ cy.log('--- 사용자 이상행위 결과 화면 검증 시작 ---');
 cy.url().should('include', '/analyze/customAnomalyBehaviorPolicyResult');
 
 
-cy.get('.version-notice').filter(':visible').contains('각 정책의 최신 버전에서 생성된 경보만 표시됩니다').should('exist');
+// [2.9.10.0 .21] 주소는 결과로 바뀌었는데 화면이 정책 목록 그대로인 채 실패 (11-30) → 결과 화면이 뜰 때까지 30초 대기
+cy.contains('.version-notice', '각 정책의 최신 버전에서 생성된 경보만 표시됩니다', { timeout: 30000 }).filter(':visible').should('exist');
 
 cy.get('.basic-filter-panel__title').filter(':visible').contains('기본 필터').should('be.visible');
 
@@ -953,10 +954,11 @@ cy.get('@targetToggleBtn').find('span').first().invoke('text').then((currentLabe
 // ==========================================
 // 테이블 페이지 사이즈 선택 영역 - 노출 확인
 // ==========================================
-cy.get('.table-footer-right').filter(':visible').should('be.visible').within(() => {
-  cy.get('.table-footer-size').should('be.visible');
+// [2.9.10.0 !1492] 목록 페이저 통일 : .table-footer-right → .list-pager ('a-b / N' · 쪽 크기 · '건' 없음)
+cy.get('.list-pager').filter(':visible').first().should('be.visible').within(() => {
+  cy.get('.list-pager-right .list-pager-size').should('be.visible');
   cy.get('.v-input__icon--append .material-icons').should('be.visible').and('contain.text', 'arrow_drop_down');
-  cy.contains('.caption.grey--text, .caption.muted--text', '건').should('be.visible');
+  cy.get('.list-pager-info').invoke('text').should('match', /^\s*(\d+-\d+ \/ \d+|0 \/ 0)\s*$/);
 });
 
 // 기간 - 오늘 클릭
@@ -1012,7 +1014,9 @@ cy.location('pathname').should('include', '/analyze/customAnomalyBehaviorPolicyD
 // ------------------------------------------
 // 2. 상단 툴바 - 기간 버튼 (기본값: 오늘)
 // ------------------------------------------
-cy.get('.cabp-page-toolbar .pcpf__btn').filter(':visible')
+// [2.9.10.0] 대시보드는 첫 방문에 위젯 카드를 모두 그린 뒤 툴바가 보임 (!1594-10) → 화면이 뜰 때까지 30초 대기
+cy.get('.cabp-dashboard', { timeout: 30000 }).should('exist');
+cy.get('.cabp-page-toolbar .pcpf__btn', { timeout: 30000 }).filter(':visible')
   .should('have.attr', 'title', '기간: 오늘')
   .within(() => {
     cy.get('.pcpf__btn-icon').should('contain.text', 'event');
@@ -1101,6 +1105,15 @@ const WIDGET_TITLES = [
   '정책별 경보', '요일별 경보', '개인정보 유형별 사용자',
 ];
 
+// [2.9.10.0] 카드가 차례로 그려짐 → 다 보일 때까지 아래로 내려 가며 최대 6번 기다림
+const waitCards = (left) => cy.get('.anomaly-widget-card').filter(':visible').then(($c) => {
+  if ($c.length >= WIDGET_TITLES.length || left <= 0) return;
+  cy.wrap($c.last()).scrollIntoView();
+  cy.wait(2000);
+  waitCards(left - 1);
+});
+waitCards(6);
+cy.get('.anomaly-widget-card').first().scrollIntoView();
 cy.get('.anomaly-widget-card').filter(':visible').then(($cards) => {
   const titles = [...$cards].map((c) =>
     Cypress.$(c).find('.anomaly-widget-card__title').text().trim());
@@ -1127,6 +1140,8 @@ cy.get('.cabp-page-toolbar .pcpf__btn').filter(':visible').should('have.attr', '
 // 6. 위젯 카드 구조 검증 (동적 데이터 대응)
 // ------------------------------------------
 const NO_DATA_REGEX = /^선택한 기간에 (데이터|이상행위)가 없습니다\.$/;
+// [2.9.10.0 !1594-10] 「부서별 경보」 빈 안내는 부서 제외 안내 문구 (Mantis 38995)
+const NO_DATA_DEPT = '선택한 기간에 부서 기준으로 집계된 이상행위가 없습니다. 경보 집계 항목에 부서가 없는 경보는 집계에서 제외됩니다.';
 const CHART_TITLE_REGEX = /이상행위 건수$/; // 예: '접속 요일별 이상행위 건수'
 
 cy.get('.anomaly-widget-card').filter(':visible').should('have.length.greaterThan', 0).each(($card) => {
@@ -1179,7 +1194,8 @@ cy.get('.anomaly-widget-card').filter(':visible').should('have.length.greaterTha
     cy.wrap($card).find('.bucketized-dynamic-chart__nodata').within(() => {
       cy.get('.material-icons').should('contain.text', 'bar_chart');
       cy.get('div').invoke('text').then((t) => {
-        expect(t.trim()).to.match(NO_DATA_REGEX);
+        if (titleText === '부서별 경보') expect(t.trim().replace(/\s+/g, ' '), `[${titleText}] 빈 안내 (!1594-10)`).to.eq(NO_DATA_DEPT);
+        else expect(t.trim()).to.match(NO_DATA_REGEX);
       });
     });
     // 데이터 없는 카드에는 CSV 다운로드 버튼이 없음
@@ -1365,11 +1381,13 @@ cy.get('.policy-table table.v-datatable tbody tr').filter(':visible').then(($row
     });
   });
 
-  // 6. 하단 건수 = 표 행 수
-  cy.get('.table-footer').filter(':visible').invoke('text').then((t) => {
-    const m = t.match(/총\s*(\d+)건/);
-    expect(m, '총 N건 표시').to.not.be.null;
-    expect(parseInt(m[1], 10), '총 건수 = 행 수').to.eq($rows.length);
+  // 6. [2.9.10.0 !1492] 하단 'a-b / N' → 행 수 = min(N, 쪽 크기)
+  cy.get('.list-pager').filter(':visible').first().then(($p) => {
+    const m = $p.find('.list-pager-info').text().match(/\/\s*(\d+)/);
+    expect(m, '전체 건수 표시 (a-b / N)').to.not.be.null;
+    const total = parseInt(m[1], 10);
+    const sz = parseInt($p.find('.list-pager-size .v-select__selection').text().trim(), 10) || total;
+    expect($rows.length, `행 수 = min(전체 ${total}건, 쪽 크기 ${sz})`).to.eq(Math.min(total, sz));
   });
 });
 

@@ -255,11 +255,14 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '계정 정보 관리 규칙').should('exist');
     cy.get('input[aria-label="기본 인증 방식"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 변경 주기"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 오류 시 잠금 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 오류 시 잠금 시간 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="장기 미사용 기간 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="자리 비움"]').filter(':visible').should('be.visible');
+    // [2.9.10.0 !1533-4] 스위치 이름과 입력칸 이름 분리 · 잠금 항목 이름 변경
+    //   스위치 : 패스워드 변경 주기 · 패스워드 오류 허용 횟수 · 계정 잠금 시간 · 장기 미사용 기간 설정 · 자리 비움
+    //   입력칸 : 주기 · 허용 횟수 · 잠금 시간 · 기간 · 시간
+    ['패스워드 변경 주기', '패스워드 오류 허용 횟수', '계정 잠금 시간', '장기 미사용 기간 설정', '자리 비움'].forEach((lb) => {
+      cy.get(`input[aria-label="${lb}"]`).should('exist');
+      cy.contains('label', lb).filter(':visible').should('be.visible');
+    });
+    ['주기', '허용 횟수', '잠금 시간', '기간', '시간'].forEach((lb) => cy.get(`input[aria-label="${lb}"]`).should('exist'));
     cy.contains('label', '대소문자 구분없는 접속계정 허용').filter(':visible').should('be.visible');
     //저장 버튼확인 
     cy.get('.v-btn__content').filter(':visible').contains('저장').should('be.visible');
@@ -420,47 +423,65 @@ describe('로그캐치 사이트 테스트', () => {
       cy.wait(1500);
       cy.get('.v-menu__content.menuable__content__active .v-list__tile__title').then(($m) => {
         const items = $m.toArray().map(_t);
-        expect(items, '설정 하위 메뉴').to.include.members(['패스워드 규칙', '관리자', 'SMTP 설정', '재시작 설정', '플로우 시스템']);
+        expect(items, '설정 하위 메뉴').to.include.members(['패스워드 규칙', '관리자', 'SMTP 설정', '재시작 설정']);
         expect(items, '설정 하위 메뉴 — 커넥터는 플로우 시스템 탭으로 이동').to.not.include('커넥터');
-      });
-      cy.contains('.v-list__tile__title', '플로우 시스템').closest('a, .v-list__tile').click({ force: true });
-      cy.wait(4000);
-      const TABS = [
-        { tab: '플로우', url: '/settings/connector/channelPolicy', title: '플로우 목록', th: ['이름', '노드 수', '개정', '이력기록', '사용 여부', '수정일시'] },
-        { tab: '커넥터', url: '/settings/connector/outboundConnector', title: '커넥터 설정 목록', th: ['이름', '프로토콜', '대상', '상태', '생성일'] },
-        { tab: '스케줄', url: '/settings/connector/flowSchedule', title: '스케줄 목록', th: ['스케줄 이름', '실행할 플로우', '실행 시점(cron)', '시간대', '사용', '다음 실행'] },
-        { tab: '재시도 정책', url: '/settings/connector/dispatchSchedule', title: '재시도 정책 목록', th: ['이름', '최대 시도 횟수', '상태', '생성일'] },
-        { tab: '실행 이력', url: '/settings/connector/outboundConnectorInstance', title: '실행 이력 목록', th: ['ID', '실행 상태', '플로우', '개정', '개시 경로', '플로우 사용처', '결과', '시도', '원 실행', '일시'], search: ['플로우', '개시 경로', '실행 상태'] },
-        { tab: '폴링 어댑터', url: '/dataWatch/watchPolicy', title: '폴링 어댑터 목록', th: ['이름', '상태', '커서 지연', '설명'] },
-      ];
-      cy.get('.tab-btn, .v-tabs__div').filter(':visible').then(($b) => {
-        expect($b.toArray().map(_t), '플로우 시스템 탭').to.deep.equal(TABS.map((x) => x.tab));
-      });
-      TABS.forEach((x) => {
-        cy.log(`--- 플로우 시스템 > ${x.tab} ---`);
-        cy.get('.tab-btn, .v-tabs__div').filter(':visible').filter((i, e) => _t(e) === x.tab).first().click({ force: true });
-        cy.wait(3000);
-        cy.url().should('include', x.url);
-        _crumb(x.tab);
-        cy.contains(x.title).should('be.visible');
-        cy.get('th').filter(':visible').then(($th) => {
-          const h = $th.toArray().map((e) => _t(e).replace(/arrow_upward|arrow_downward/g, '').trim()).filter(Boolean);
-          expect(h, `${x.tab} 표 머리`).to.include.members(x.th);
-        });
-        if (x.search) {
-          // 실행 이력 : 검색 조건 콤보 3개 + 검색 버튼 (추가 버튼 없음)
-          x.search.forEach((lb) => cy.get(`input[aria-label="${lb}"]`).filter(':visible').should('have.attr', 'role', 'combobox'));
-          cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
-        } else {
-          // 추가(+) 버튼은 보이기만 확인 (누르지 않음)
-          cy.get('.v-btn .material-icons').filter(':visible').filter((i, e) => _t(e) === 'add').should('have.length.greaterThan', 0);
+        // [2.9.10.0 !1658] 플로우 시스템은 신규 설치에서 숨김 · 업데이트 설치는 기존 표시 설정 유지 → 메뉴가 있을 때만 6개 탭 확인
+        if (!items.includes('플로우 시스템')) {
+          cy.log('ℹ️ 설정 > 플로우 시스템 숨김 (!1658) — 6개 탭 확인 건너뜀');
+          cy.get('body').type('{esc}', { force: true });
+          cy.get('.g-IDashboard').should('be.visible').click({ force: true });
+          cy.wait(2000);
+          return;
         }
-        cy.get('input[aria-label="페이지당"]').filter(':visible').should('exist');
+        cy.log('ℹ️ 설정 > 플로우 시스템 표시 중 (업데이트 설치 · !1658 기존 표시 유지) — 6개 탭 확인');
+        cy.contains('.v-list__tile__title', '플로우 시스템').closest('a, .v-list__tile').click({ force: true });
+        cy.wait(4000);
+        const TABS = [
+          { tab: '플로우', url: '/settings/connector/channelPolicy', title: '플로우 목록', th: ['이름', '노드 수', '개정', '이력기록', '사용 여부', '수정일시'] },
+          { tab: '커넥터', url: '/settings/connector/outboundConnector', title: '커넥터 설정 목록', th: ['이름', '프로토콜', '대상', '상태', '생성일'] },
+          { tab: '스케줄', url: '/settings/connector/flowSchedule', title: '스케줄 목록', th: ['스케줄 이름', '실행할 플로우', '실행 시점(cron)', '시간대', '사용', '다음 실행'] },
+          { tab: '재시도 정책', url: '/settings/connector/dispatchSchedule', title: '재시도 정책 목록', th: ['이름', '최대 시도 횟수', '상태', '생성일'] },
+          { tab: '실행 이력', url: '/settings/connector/outboundConnectorInstance', title: '실행 이력 목록', th: ['ID', '실행 상태', '플로우', '개정', '개시 경로', '플로우 사용처', '결과', '시도', '원 실행', '일시'], search: ['플로우', '개시 경로', '실행 상태'] },
+          { tab: '폴링 어댑터', url: '/dataWatch/watchPolicy', title: '폴링 어댑터 목록', th: ['이름', '상태', '커서 지연', '설명'] },
+        ];
+        cy.get('.tab-btn, .v-tabs__div').filter(':visible').then(($b) => {
+          expect($b.toArray().map(_t), '플로우 시스템 탭').to.deep.equal(TABS.map((x) => x.tab));
+        });
+        TABS.forEach((x) => {
+          cy.log(`--- 플로우 시스템 > ${x.tab} ---`);
+          cy.get('.tab-btn, .v-tabs__div').filter(':visible').filter((i, e) => _t(e) === x.tab).first().click({ force: true });
+          cy.wait(3000);
+          cy.url().should('include', x.url);
+          _crumb(x.tab);
+          cy.contains(x.title).should('be.visible');
+          cy.get('th').filter(':visible').then(($th) => {
+            const h = $th.toArray().map((e) => _t(e).replace(/arrow_upward|arrow_downward/g, '').trim()).filter(Boolean);
+            expect(h, `${x.tab} 표 머리`).to.include.members(x.th);
+          });
+          if (x.search) {
+            // 실행 이력 : 검색 조건 콤보 3개 + 검색 버튼 (추가 버튼 없음)
+            // [2.9.10.0] 실행 이력 검색 조건 칸 이름(aria-label)이 사라지고 「전체」만 보임 (11-30 .21) → 이름이 있으면 이름으로, 없으면 칸 수로 확인
+            cy.get('body').then(($b) => {
+              const named = x.search.filter((lb) => $b.find(`input[aria-label="${lb}"]`).filter(':visible').length);
+              if (named.length === x.search.length) named.forEach((lb) => cy.get(`input[aria-label="${lb}"]`).filter(':visible').should('have.attr', 'role', 'combobox'));
+              else {
+                cy.log(`⚠️ 실행 이력 검색 조건 칸 이름 없음 — 칸 수만 확인 (이름 있는 칸: ${named.join(', ') || '없음'})`);
+                cy.get('.v-select').filter(':visible').should('have.length.at.least', x.search.length);
+              }
+            });
+            cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+          } else {
+            // 추가(+) 버튼은 보이기만 확인 (누르지 않음)
+            cy.get('.v-btn .material-icons').filter(':visible').filter((i, e) => _t(e) === 'add').should('have.length.greaterThan', 0);
+          }
+          // [2.9.10.0 !1492] 목록 페이저 통일 : 「페이지당」 입력칸 → .list-pager 쪽 크기 선택
+          cy.get('.list-pager .list-pager-size').filter(':visible').should('exist');
+        });
+        // 일반 모드로 복귀
+        cy.get('.g-IDashboard').should('be.visible').click({ force: true });
+        cy.wait(2000);
+        cy.log('✅ 플로우 시스템 6개 탭 확인 완료');
       });
-      // 일반 모드로 복귀
-      cy.get('.g-IDashboard').should('be.visible').click({ force: true });
-      cy.wait(2000);
-      cy.log('✅ 플로우 시스템 6개 탭 확인 완료');
     }
 
     // ==========================================

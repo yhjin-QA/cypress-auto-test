@@ -1,0 +1,43 @@
+{
+  "일반": {
+    "아이콘": [
+      "g-IFileDownloadHistory",
+      "g-IDashboard",
+      "g-IConfig",
+      "language (언어)",
+      "테마 전환(라이트/다크)",
+      "g-IManager",
+      "글자:ADMIN 님"
+    ],
+    "언어목록": [
+      "English",
+      "Korean",
+      "Japanese",
+      "Vietnamese"
+    ],
+    "사용자메뉴": [
+      "내 정보",
+      "로그아웃"
+    ]
+  },
+  "관리자": {
+    "아이콘": [
+      "g-IFileDownloadHistory",
+      "g-IDashboard",
+      "language (언어)",
+      "테마 전환(라이트/다크)",
+      "g-IManager",
+      "글자:ADMIN 님"
+    ],
+    "언어목록": [
+      "English",
+      "Korean",
+      "Japanese",
+      "Vietnamese"
+    ],
+    "사용자메뉴": [
+      "내 정보",
+      "로그아웃"
+    ]
+  }
+}

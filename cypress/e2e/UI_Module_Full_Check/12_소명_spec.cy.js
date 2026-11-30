@@ -427,11 +427,10 @@ cy.get('.appr-main-card .v-toolbar__title').filter(':visible')
    .invoke('text').should('match', /^경보 \((사용자별|합계) \d+건\)$/);
 
 // 하단 페이지 영역
-cy.get('.appr-main-card .table-footer').should('be.visible').within(() => {
-  //(.51) 데이터가 있으면 '1-4 / 전체 4건', 없으면 '0건'
-  cy.get('.table-footer-info').invoke('text').should('match', /^\s*(\d+건|\d+-\d+ \/ 전체 \d+건)\s*$/);
-  cy.get('.table-footer-size .v-select__selection').should('have.text', '25'); // [2.9.9.0] 기본 행 수 20 → 25
-  cy.contains('.caption.grey--text, .caption.muted--text', '건').should('be.visible');
+// [2.9.10.0 !1492] 목록 페이저 통일 : .table-footer('N건' · 'a-b / 전체 N건') → .list-pager('a-b / N' 또는 '0 / 0')
+cy.get('.appr-main-card .list-pager').filter(':visible').first().should('be.visible').within(() => {
+  cy.get('.list-pager-info').invoke('text').should('match', /^\s*(\d+-\d+ \/ \d+|0 \/ 0)\s*$/);
+  cy.get('.list-pager-size .v-select__selection').should('have.text', '25'); // [2.9.9.0] 기본 행 수 20 → 25
 });
 
 // ==========================================
@@ -467,9 +466,9 @@ cy.get('body').then(($body) => {
     cy.get('.appr-main-card').within(() => {
       cy.contains('.text-xs-center.grey--text, .text-xs-center.muted--text', '소명할 이상행위 경보가 없습니다.').should('be.visible');
       cy.get('.v-toolbar__title').should('have.text', '경보 (사용자별 0건)');
-      cy.get('.table-footer-info').should('have.text', '0건');
+      cy.get('.list-pager-info').invoke('text').should('match', /^\s*0 \/ 0\s*$/); // [2.9.10.0] '0건' → '0 / 0'
       // 0건이면 이전/다음 페이지 버튼 비활성
-      cy.get('.table-footer-center button').should('have.length', 2).each(($btn) => {
+      cy.get('.list-pager-center button').should('have.length', 2).each(($btn) => {
         cy.wrap($btn).should('be.disabled');
       });
     });

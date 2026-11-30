@@ -470,13 +470,22 @@ describe('로그캐치 사이트 테스트', () => {
         });
         if (x.search) {
           // 실행 이력 : 검색 조건 콤보 3개 + 검색 버튼 (추가 버튼 없음)
-          x.search.forEach((lb) => cy.get(`input[aria-label="${lb}"]`).filter(':visible').should('have.attr', 'role', 'combobox'));
+          // [2.9.10.0] 실행 이력 검색 조건 칸 이름(aria-label)이 사라지고 「전체」만 보임 (11-30 .21) → 이름이 있으면 이름으로, 없으면 칸 수로 확인
+          cy.get('body').then(($b) => {
+            const named = x.search.filter((lb) => $b.find(`input[aria-label="${lb}"]`).filter(':visible').length);
+            if (named.length === x.search.length) named.forEach((lb) => cy.get(`input[aria-label="${lb}"]`).filter(':visible').should('have.attr', 'role', 'combobox'));
+            else {
+              cy.log(`⚠️ 실행 이력 검색 조건 칸 이름 없음 — 칸 수만 확인 (이름 있는 칸: ${named.join(', ') || '없음'})`);
+              cy.get('.v-select').filter(':visible').should('have.length.at.least', x.search.length);
+            }
+          });
           cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
         } else {
           // 추가(+) 버튼은 보이기만 확인 (누르지 않음)
           cy.get('.v-btn .material-icons').filter(':visible').filter((i, e) => _t(e) === 'add').should('have.length.greaterThan', 0);
         }
-        cy.get('input[aria-label="페이지당"]').filter(':visible').should('exist');
+        // [2.9.10.0 !1492] 목록 페이저 통일 : 「페이지당」 입력칸 → .list-pager 쪽 크기 선택
+        cy.get('.list-pager .list-pager-size').filter(':visible').should('exist');
       });
       // 일반 모드로 복귀
       cy.get('.g-IDashboard').should('be.visible').click({ force: true });

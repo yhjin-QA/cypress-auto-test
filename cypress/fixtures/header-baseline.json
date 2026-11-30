@@ -1,0 +1,44 @@
+{
+  "일반": {
+    "아이콘": [
+      "g-IFileDownloadHistory",
+      "g-IDashboard",
+      "g-IConfig",
+      "language (언어)",
+      "테마 전환(라이트/다크)",
+      "g-IManager",
+      "글자:ADMIN 님"
+    ],
+    "언어목록": [
+      "English",
+      "Korean",
+      "Japanese",
+      "Vietnamese"
+    ],
+    "사용자메뉴": [
+      "내 정보",
+      "로그아웃"
+    ]
+  },
+  "관리자": {
+    "아이콘": [
+      "g-IFileDownloadHistory",
+      "g-IDashboard",
+      "language (언어)",
+      "테마 전환(라이트/다크)",
+      "g-IManager",
+      "글자:ADMIN 님"
+    ],
+    "언어목록": [
+      "English",
+      "Korean",
+      "Japanese",
+      "Vietnamese"
+    ],
+    "사용자메뉴": [
+      "내 정보",
+      "로그아웃"
+    ]
+  },
+  "_설명": "상단 헤더 기준 (2.9.10.0 · .71 · 2026-11-30). 02_Dev_메뉴변경감지 가 비교. 아이콘은 g-I 클래스 또는 material 아이콘 이름 (툴팁)"
+}
