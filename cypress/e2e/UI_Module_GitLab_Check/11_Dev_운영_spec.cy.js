@@ -146,6 +146,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('✅ 운영 - 태스크 - [실행관리] 출력 확인 완료 ');
 
 
+    // [2.9.10.0 !1649] 운영 > 태스크 「리소스 모니터링」 탭 제거 → 탭이 없어야 정상 (옛 확인은 아래 주석)
+    cy.log('--- [2.9.10.0] 리소스 모니터링 탭 없음 확인 ---');
+    cy.get('.v-btn__content').filter(':visible').filter((i, e) => /^\s*리소스 모니터링\s*$/.test(e.textContent || '')).should('have.length', 0);
+    cy.log('✅ 운영 - 태스크 - 리소스 모니터링 탭 제거 확인 (!1649)');
+    /* [2.9.9.0 이전] 리소스 모니터링 탭 확인
     // 운영 > 태스크  > "리소스 모니터링" 탭을 클릭
     cy.log('--- 리소스 모니터링 탭 클릭 ---');
     cy.contains('.v-btn__content', '리소스 모니터링').should('be.visible').click({ force: true });
@@ -161,6 +166,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.contains('.c-headline', 'Log Tracer').should('exist');
     cy.contains('.c-headline', 'Log Tracer').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
     cy.log('✅ 운영 - 태스크 - [리소스 모니터링 ] 출력 확인 완료 ');
+    */
 
 
  

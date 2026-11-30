@@ -248,11 +248,14 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '계정 정보 관리 규칙').should('exist');
     cy.get('input[aria-label="기본 인증 방식"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 변경 주기"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 오류 시 잠금 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 오류 시 잠금 시간 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="장기 미사용 기간 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="자리 비움"]').filter(':visible').should('be.visible');
+    // [2.9.10.0 !1533-4] 스위치 이름과 입력칸 이름 분리 · 잠금 항목 이름 변경
+    //   스위치 : 패스워드 변경 주기 · 패스워드 오류 허용 횟수 · 계정 잠금 시간 · 장기 미사용 기간 설정 · 자리 비움
+    //   입력칸 : 주기 · 허용 횟수 · 잠금 시간 · 기간 · 시간
+    ['패스워드 변경 주기', '패스워드 오류 허용 횟수', '계정 잠금 시간', '장기 미사용 기간 설정', '자리 비움'].forEach((lb) => {
+      cy.get(`input[aria-label="${lb}"]`).should('exist');
+      cy.contains('label', lb).filter(':visible').should('be.visible');
+    });
+    ['주기', '허용 횟수', '잠금 시간', '기간', '시간'].forEach((lb) => cy.get(`input[aria-label="${lb}"]`).should('exist'));
     cy.contains('label', '대소문자 구분없는 접속계정 허용').filter(':visible').should('be.visible');
     //저장 버튼확인 
     cy.get('.v-btn__content').filter(':visible').contains('저장').should('be.visible');
@@ -403,6 +406,28 @@ describe('로그캐치 사이트 테스트', () => {
 
 
     // ==========================================
+    // [2.9.10.0 !1658] 플로우 시스템은 개발이 더 필요해 숨김 (11-30 확인 · 기능 완료 버전에서 다시 켤 예정)
+    //   → 설정 하위 메뉴에 「플로우 시스템」이 없어야 정상. 다시 나오면 아래 주석(6개 탭 확인)을 되살림
+    {
+      const _t = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+      cy.log('🚀 설정 > 플로우 시스템 숨김 확인');
+      cy.get('.g-IConfig').should('be.visible').click({ force: true });
+      cy.wait(2000);
+      cy.contains('button.side-menu', '설정').should('be.visible').click({ force: true });
+      cy.wait(1500);
+      cy.get('.v-menu__content.menuable__content__active .v-list__tile__title').then(($m) => {
+        const items = $m.toArray().map(_t);
+        expect(items, '설정 하위 메뉴').to.include.members(['패스워드 규칙', '관리자', 'SMTP 설정', '재시작 설정']);
+        expect(items, '플로우 시스템 숨김 (!1658)').to.not.include('플로우 시스템');
+        expect(items, '설정 하위 메뉴에 커넥터 없음').to.not.include('커넥터');
+      });
+      cy.get('body').type('{esc}', { force: true });
+      // 일반 모드로 복귀
+      cy.get('.g-IDashboard').should('be.visible').click({ force: true });
+      cy.wait(2000);
+      cy.log('✅ 플로우 시스템 숨김 확인 완료 (!1658)');
+    }
+    /* [2.9.9.0] 플로우 시스템 6개 탭 확인 — 메뉴가 다시 켜지면 되살림
     // [2.9.9.0 신규] 설정 > 플로우 시스템 6개 탭 (커넥터는 이 아래 탭으로 이동, 0038675 접속 확인)
     // 화면 구조 기준 cypress/probe/P299B_관찰.json · 추가/저장/삭제/실행 버튼은 누르지 않음
     // ==========================================
@@ -458,6 +483,7 @@ describe('로그캐치 사이트 테스트', () => {
       cy.wait(2000);
       cy.log('✅ 플로우 시스템 6개 탭 확인 완료');
     }
+    */
 
     // ==========================================
     // [FINAL] 테스트 종료 및 메뉴 닫기

@@ -560,11 +560,12 @@ describe('로그캐치 사이트 테스트', () => {
     cy.contains('td', '등록된 메뉴 데이터가 없습니다.').should('be.visible');
 
     // 페이지네이션 영역 확인
-    // [2.9.9.0] 쪽 표시 문구 한글화 : 'Rows per page:' → '페이지당 행 수:'
-    cy.contains(/Rows per page:|페이지당 행 수\s*:/).should('be.visible');
-    cy.get('.v-select__selection--comma').filter(':visible').contains('10').should('be.visible');
-    cy.get('button[aria-label="Previous page"]').should('exist').and('be.disabled');
-    cy.get('button[aria-label="Next page"]').should('exist').and('be.disabled');
+    // [2.9.10.0 !1492] 목록 페이저 통일 : 'Rows per page' · Previous/Next page → .list-pager ('0 / 0' · chevron 2개 · 쪽 크기 10)
+    cy.get('.list-pager').filter(':visible').first().within(() => {
+      cy.get('.list-pager-info').invoke('text').should('match', /^\s*0 \/ 0\s*$/);
+      cy.get('.list-pager-size .v-select__selection').should('contain.text', '10');
+      cy.get('.list-pager-center button').should('have.length', 2).each(($btn) => cy.wrap($btn).should('be.disabled'));
+    });
 
     // 등록 대기중인 데이터
     // [신규] 제목 뒤에 건수 표시 "(N)"

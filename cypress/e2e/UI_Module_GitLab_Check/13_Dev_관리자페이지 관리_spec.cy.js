@@ -635,10 +635,19 @@ cy.get('body').then(($body) => {
   cy.log(`📋 통계 정책 ${$rows.length}건 검증`);
 
   // 하단 "총 N건"과 행 수 일치
+  // [2.9.10.0 !1492] 목록이 쪽 단위(기본 25건)로 나뉨 → 행 수 = min(총 건수, 쪽 크기)
   cy.get('.table-footer .caption').invoke('text').then((text) => {
     const m = text.trim().match(/^총 (\d+)건$/);
     expect(m, '총 건수 표기').to.not.be.null;
-    expect(parseInt(m[1], 10), '총 건수 = 행 수').to.eq($rows.length);
+    const total = parseInt(m[1], 10);
+    cy.get('body').then(($b) => {
+      const sz = parseInt(($b.find('.list-pager-size .v-select__selection, .table-footer .v-select__selection').filter(':visible').first().text() || '').trim(), 10);
+      if (sz) expect($rows.length, `행 수 = min(총 ${total}건, 쪽 크기 ${sz})`).to.eq(Math.min(total, sz));
+      else {
+        expect($rows.length, `행 수 ≤ 총 ${total}건`).to.be.at.most(total);
+        cy.log(`ℹ️ 쪽 크기 칸을 찾지 못함 — 행 ${$rows.length} / 총 ${total}건`);
+      }
+    });
   });
 
   // 행별 검증 (jQuery로 한 번에 검사 → 36건도 빠르게 처리)

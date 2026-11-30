@@ -110,10 +110,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000); // 서브 메뉴가 펼쳐질 시간 대기
 
     // 이력 > 사용자 추척 서브메뉴 클릭 
-    cy.log('--- 이력 > 사용자 추적 클릭 ---');
-    // 설명: .v-list__tile__title 클래스 내의 '사용자 추적' 글자를 찾아 클릭
-    cy.contains('.v-list__tile__title', '사용자 추적').should('be.visible').click({ force: true });
+    // [2.9.10.0 !1589] 「사용자 추적」 → 「개인정보 이력 > 주체정보 추적」 으로 이동 (입력칸은 그대로)
+    cy.log('--- 이력 > 개인정보 이력 > 주체정보 추적 클릭 ---');
+    cy.contains('.v-list__tile__title', '개인정보 이력').should('be.visible').click({ force: true });
     cy.wait(3000);
+    cy.contains('.v-btn__content, button.tab-btn', '주체정보 추적').filter(':visible').should('be.visible');
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
     // 검색 조건 이름 입력란 확인
@@ -171,7 +172,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('th').filter(':visible').contains('개인정보 값').should('be.visible');
     // 2.9.1.125_r35234 '조회'문구에서 선택으로 바뀜 
     cy.get('th').filter(':visible').contains('선택').should('be.visible');
-    cy.log('✅ 이력 - 사용자 추적 화면 출력 확인 완료!');
+    cy.log('✅ 이력 - 개인정보 이력 > 주체정보 추적 화면 출력 확인 완료!');
 
 
 
@@ -268,7 +269,8 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('th').filter(':visible').contains('개인정보 유형').should('be.visible');
     cy.get('th').filter(':visible').contains('건수').should('be.visible');
     cy.get('th').filter(':visible').contains('개인정보 상세').should('be.visible');
-    cy.get('th').filter(':visible').contains('확인').should('be.visible');
+    // [2.9.10.0 !1515] 처리 열 머리글 「확인」 → 통합·그룹 탭과 같은 「처리」(⚙ 아이콘)
+    cy.get('th').filter(':visible').contains('처리').should('be.visible');
     cy.get('th').filter(':visible').contains('파일 다운로드').should('be.visible');
     cy.log('✅ 이력 - 파일 다운로드 탭 진입 및 데이터 출력 확인 완료!');
 
@@ -1541,21 +1543,26 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('✅ 운영 - 태스크 - [실행관리] 출력 확인 완료 ');
 
 
-    // 운영 > 태스크  > "리소스 모니터링" 탭을 클릭
-    cy.log('--- 리소스 모니터링 탭 클릭 ---');
-    cy.contains('.v-btn__content', '리소스 모니터링').should('be.visible').click({ force: true });
-    cy.wait(3000);
-    cy.log('--- 화면 검증 시작 ---');
-    //문구 아래 v버튼 확인  
-    cy.contains('.c-headline', '3rd Party').should('exist');
-    cy.contains('.c-headline', '3rd Party').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
-    cy.contains('.c-headline', 'Background Process').should('exist');
-    cy.contains('.c-headline', 'Background Process').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
-    cy.contains('.c-headline', 'Foreground Process').should('exist');
-    cy.contains('.c-headline', 'Foreground Process').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
-    cy.contains('.c-headline', 'Log Tracer').should('exist');
-    cy.contains('.c-headline', 'Log Tracer').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
-    cy.log('✅ 운영 - 태스크 - [리소스 모니터링 ] 출력 확인 완료 ');
+    // [2.9.10.0 !1649] 운영 > 태스크 「리소스 모니터링」 탭 제거 → 탭이 없어야 정상 (옛 확인은 아래 주석)
+    cy.log('--- [2.9.10.0] 리소스 모니터링 탭 없음 확인 ---');
+    cy.get('.v-btn__content').filter(':visible').filter((i, e) => /^\s*리소스 모니터링\s*$/.test(e.textContent || '')).should('have.length', 0);
+    cy.log('✅ 운영 - 태스크 - 리소스 모니터링 탭 제거 확인 (!1649)');
+    // [2.9.9.0 이전] 리소스 모니터링 탭 확인 (줄 주석으로 둠 — 이 구간은 바깥 블록 주석 안에 있음)
+    // // 운영 > 태스크  > "리소스 모니터링" 탭을 클릭
+    // cy.log('--- 리소스 모니터링 탭 클릭 ---');
+    // cy.contains('.v-btn__content', '리소스 모니터링').should('be.visible').click({ force: true });
+    // cy.wait(3000);
+    // cy.log('--- 화면 검증 시작 ---');
+    // //문구 아래 v버튼 확인
+    // cy.contains('.c-headline', '3rd Party').should('exist');
+    // cy.contains('.c-headline', '3rd Party').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
+    // cy.contains('.c-headline', 'Background Process').should('exist');
+    // cy.contains('.c-headline', 'Background Process').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
+    // cy.contains('.c-headline', 'Foreground Process').should('exist');
+    // cy.contains('.c-headline', 'Foreground Process').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
+    // cy.contains('.c-headline', 'Log Tracer').should('exist');
+    // cy.contains('.c-headline', 'Log Tracer').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
+    // cy.log('✅ 운영 - 태스크 - [리소스 모니터링 ] 출력 확인 완료 ');
 
 
  
@@ -2393,11 +2400,14 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '계정 정보 관리 규칙').should('exist');
     cy.get('input[aria-label="기본 인증 방식"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 변경 주기"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 오류 시 잠금 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 오류 시 잠금 시간 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="장기 미사용 기간 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="자리 비움"]').filter(':visible').should('be.visible');
+    // [2.9.10.0 !1533-4] 스위치 이름과 입력칸 이름 분리 · 잠금 항목 이름 변경
+    //   스위치 : 패스워드 변경 주기 · 패스워드 오류 허용 횟수 · 계정 잠금 시간 · 장기 미사용 기간 설정 · 자리 비움
+    //   입력칸 : 주기 · 허용 횟수 · 잠금 시간 · 기간 · 시간
+    ['패스워드 변경 주기', '패스워드 오류 허용 횟수', '계정 잠금 시간', '장기 미사용 기간 설정', '자리 비움'].forEach((lb) => {
+      cy.get(`input[aria-label="${lb}"]`).should('exist');
+      cy.contains('label', lb).filter(':visible').should('be.visible');
+    });
+    ['주기', '허용 횟수', '잠금 시간', '기간', '시간'].forEach((lb) => cy.get(`input[aria-label="${lb}"]`).should('exist'));
     cy.contains('label', '대소문자 구분없는 접속계정 허용').filter(':visible').should('be.visible');
     //저장 버튼확인 
     cy.get('.v-btn__content').filter(':visible').contains('저장').should('be.visible');
