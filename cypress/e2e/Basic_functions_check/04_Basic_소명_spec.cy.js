@@ -21,7 +21,7 @@ const URLS = {
 const DOC_HEADERS = ['신청일', '부서', '신청자', '결재 대상', '제목', '결재 상태'];
 
 const go = (key) => { cy.visit(URLS[key]); cy.wait(3500); };
-const search = () => { cy.contains('.v-btn__content, button', '검색').click({ force: true }); cy.wait(2500); };
+const search = () => { cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true }); cy.wait(2500); };
 // 「경보 (… N건)」 제목에서 건수
 const alertCount = () => cy.get('.v-toolbar__title, .c-headline').filter(':visible').contains('경보').invoke('text')
   .then((t) => parseInt((t.match(/(\d+)\s*건/) || [])[1] || '0', 10));
@@ -177,7 +177,7 @@ describe('04_Basic_소명', () => {
       cy.intercept('GET', '**/approval/documents?*').as('docSearch');
       cy.get('input[aria-label="로그인 아이디"]').clear({ force: true }).type(`${id}{enter}`, { force: true });
       cy.wait(800);
-      cy.contains('.v-btn__content, button', '검색').click({ force: true });
+      cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true });
       cy.wait('@docSearch', { timeout: 15000 }).its('request.url').should('include', `userAccount=${encodeURIComponent(id)}`);
       cy.wait(2000);
     };

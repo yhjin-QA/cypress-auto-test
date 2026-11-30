@@ -29,7 +29,7 @@ const p2 = (n) => String(n).padStart(2, '0');
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
 const stamp = () => { const d = new Date(); return `${today()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; };
 const go = (key) => { cy.visit(URLS[key]); cy.wait(3500); };
-const search = () => { cy.contains('.v-btn__content, button', '검색').click({ force: true }); cy.wait(2500); };
+const search = () => { cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true }); cy.wait(2500); };
 const yearAlerts = () => { go('submit'); cy.contains('button.sev-filter-btn', /^\s*1년\s*$/).click({ force: true }); cy.wait(3000); };
 const alertCount = () => cy.get('.v-toolbar__title, .c-headline').filter(':visible').contains('경보').invoke('text')
   .then((t) => parseInt((t.match(/(\d+)\s*건/) || [])[1] || '0', 10));

@@ -86,7 +86,8 @@ const readState = ($p) => {
     return tr ? [...tr.querySelectorAll('th')].map((th) => t(th).replace(/arrow_(upward|downward)/g, '').trim()) : [];
   };
   const rows = (tb) => (tb ? [...tb.querySelectorAll('tbody tr')].filter((tr) => tr.querySelectorAll('td').length > 1).map((tr) => [...tr.querySelectorAll('td')].map(t)) : []);
-  const pg = [...t(p).matchAll(/(\d+)\s*-\s*(\d+)\s*of\s*(\d+)/g)].map((m) => Number(m[3]));
+  // [2.9.10.0 !1492] 쪽 표시 : 옛 「1-10 of N」 → 새 페이저 「1-10 / N」 · 빈 목록 「0 / 0」 — 쪽 표시 칸에서만 읽음 (설명칸 「0 / 200」 제외)
+  const pg = [...p.querySelectorAll('.v-datatable__actions__pagination, .list-pager-info')].map((e) => { const m = t(e).match(/(?:of|\/)\s*(\d+)\s*$/); return m ? Number(m[1]) : 0; });
   // [2.9.9.0] 등록된 필터가 없으면 「등록 필터 상세 보기」 안에 「필터 목록 (N)」 · 목록 표가 아예 안 그려짐 (2026-11-23 .21 · 사용자 IP 제외 탭)
   //   → 표가 변경 이력 1개뿐이면 목록 0건으로 보고, 그 표를 변경 이력으로 읽는다
   const listMissing = !lab && tbs.length < 2;
@@ -98,8 +99,9 @@ const readState = ($p) => {
     listMissing,
     label: Number((lab.match(/\((\d+)\)/) || [])[1]),
     // [2.9.9.0] 필터 목록이 비면 표 아래 「1-5 of N」 이 없어 첫 「of N」 이 변경 이력 것이 됨 → 목록이 비었으면 0 으로 보고 그다음을 이력으로
-    listTotal: listEmpty ? 0 : pg[0],
-    histTotal: listEmpty ? pg[0] : pg[1],
+    // [2.9.10.0 !1492] 새 페이저는 목록이 비어도 「0 / 0」 을 그림 → 쪽 표시가 2개면 [목록, 이력] 순서 그대로
+    listTotal: pg.length >= 2 ? pg[0] : (listEmpty ? 0 : pg[0]),
+    histTotal: pg.length >= 2 ? pg[1] : (listEmpty ? pg[0] : pg[1]),
     listHead: head(tbs[0]),
     histHead: head(tbs[1]),
     list: rows(tbs[0]),

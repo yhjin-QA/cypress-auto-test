@@ -141,7 +141,7 @@ describe('로그캐치 사이트 테스트', () => {
 
     cy.log('✅ 시작/종료일 달력 아이콘 노출 확인 완료');
      // 버튼확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     
     //검색 조건 입력문구 확인
     //v2.9.5.0 변경
@@ -180,7 +180,7 @@ describe('로그캐치 사이트 테스트', () => {
     checkDateIcons();
     cy.log('✅ 시작/종료일 달력 아이콘 노출 확인 완료');
     // 검색 버튼확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인 
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="그룹"]').filter(':visible').should('be.visible');
@@ -205,7 +205,7 @@ describe('로그캐치 사이트 테스트', () => {
     checkDateIcons();
     cy.log('✅ 시작/종료일 달력 아이콘 노출 확인 완료');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.log('✅ 업무 시스템 별 탭 진입 및 데이터 출력 확인 완료!');
@@ -232,7 +232,7 @@ describe('로그캐치 사이트 테스트', () => {
     checkDateIcons();
     cy.log('✅ 시작/종료일 달력 아이콘 노출 확인 완료');
     // 검색 버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('span').filter(':visible').contains('정보 사용자').should('be.visible');
@@ -251,7 +251,7 @@ describe('로그캐치 사이트 테스트', () => {
     // // 검색 버튼확인
     // 시작/종료 날짜 달력 아이콘 확인
     checkDateIcons();
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색 조건 입력 문구확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="그룹"]').filter(':visible').should('be.visible');
@@ -269,7 +269,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 시작/종료 날짜 달력 아이콘 확인
     checkDateIcons();
     // 검색 버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.log('✅ 현황 - 종합현황 - [업무 시스템 별]탭 진입 및 데이터 출력 확인 완료!');
@@ -306,7 +306,7 @@ cy.get('.c-daterange-period-field')
   .and('contain', 'event');
 
 // 검색 버튼 확인 
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 카드 3종 타이틀 확인 (개인정보 유형별 현황 / 이상행위 발생 현황 / 정책별 이상행위 TOP10)
 cy.log('--- 카드 타이틀 확인 ---');

@@ -127,7 +127,7 @@ describe('08_Depth_분석_이상행위_대시보드', () => {
       cy.contains('button', /^\s*최근 30일\s*$/).click({ force: true });
       cy.wait(2000);
       cy.get('input[placeholder="메시지 + 정책명 검색"]').clear({ force: true }).type(POLICY, { force: true });
-      cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
       cy.wait(3000);
       A.dumpScreen('D08D_2_결과_30일');
       cy.wrap(results, { timeout: 15000 }).should((r) => {

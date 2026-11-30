@@ -293,7 +293,7 @@ describe('로그캐치 사이트 테스트', () => {
      //엑셀다운로드 버튼 존재 확인
      cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
      //검색 버튼 존재확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 문구열 확인
      cy.get('th').filter(':visible').contains('접속기록 날짜').should('be.visible');
      cy.get('th').filter(':visible').contains('점검 횟수').should('be.visible');
@@ -329,7 +329,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.wait(1000);
 
      //검색 버튼 클릭
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
      cy.wait(1000);
     
      // 검색결과로 DB 무결성 점검상태 '정상' 값이 적어도  1개이상 존재하는지확인
@@ -351,7 +351,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.wait(1000);
 
      //검색 버튼 클릭
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
      cy.wait(1000);
     
      // 오류상태 없는것으로 오류검색이 되었다는것으로 검증확인
@@ -428,7 +428,7 @@ describe('로그캐치 사이트 테스트', () => {
      //엑셀다운로드 버튼 존재 확인
      cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
      //검색 버튼 존재확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 문구열 확인
      cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
      cy.get('th').filter(':visible').contains('파일 명').should('be.visible');
@@ -463,7 +463,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
      
     //조건 검색결과 검증
     //위변조 여부 일치값
@@ -500,7 +500,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
      
     //조건 검색결과 검증
     //위변조 여부 일치값
@@ -538,7 +538,7 @@ cy.get('body').type('{esc}');
 cy.wait(1000);
 
 // 검색 버튼 클릭
-cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 cy.wait(1000);
 
 // =====================================================================

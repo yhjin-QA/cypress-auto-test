@@ -177,7 +177,9 @@ describe('14_1_Basic_관리자_PROXY_통계정책_라이선스', () => {
       cy.get('body').then(($b) => {
         const rows = rowsOf($b);
         note('B14P_통계정책_목록', { 총: total($b), 행수: rows.length, 활성값: [...new Set(rows.map((r) => r.active))], 분류: [...new Set(rows.map((r) => r.cls))], 첫행: rows[0] || null });
-        expect(total($b), '「총 N건」 = 행 수').to.eq(rows.length);
+        // [2.9.10.0 !1492] 목록이 쪽 단위(기본 25건)로 나뉨 → 행 수 = min(총 N건, 쪽 크기)
+        const sz = parseInt(tc($b.find('.list-pager-size .v-select__selection, .table-footer .v-select__selection').filter((i, e) => shown(e))[0]) || '', 10) || 25;
+        expect(rows.length, `행 수 = min(「총 ${total($b)}건」, 쪽 크기 ${sz})`).to.eq(Math.min(total($b), sz));
         cy.wrap(rows, { log: false }).as('rows');
       });
       A.dumpScreen('B14P_4_통계정책');

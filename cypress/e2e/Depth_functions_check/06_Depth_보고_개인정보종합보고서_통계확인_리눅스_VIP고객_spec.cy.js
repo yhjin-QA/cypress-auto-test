@@ -173,9 +173,9 @@ cy.log(`📅 동적 기간 세팅 준비 완료: ${currentMonthText} ${firstDayN
 //     cy.log('--- 화면 검증 시작 ---');
 
 //     // 설명: 'v-btn__content' 안에 '검색'이라는 글자가 있고, 눈에 보이는지 확인
-//     cy.contains('.v-btn__content', '검색').should('exist');
+//     cy.contains('.v-btn__content:not(:contains("초기화"))', '검색').should('exist');
 //     //검색 버튼 확인
-//     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+//     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 //   // 업무 시스템 별 개인정보 사용현황 클릭하여 상세페이지로 이동-------------------------------------------
 //    // 리눅스_VIP고객 클릭하기
@@ -267,7 +267,7 @@ cy.log(`📅 동적 기간 세팅 준비 완료: ${currentMonthText} ${firstDayN
     cy.get('body').type('{esc}');
 
     // 검색버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(3000); 
 
 

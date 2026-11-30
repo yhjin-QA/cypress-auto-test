@@ -146,7 +146,7 @@ cy.get('input[aria-label=""][readonly="readonly"]').filter(':visible').first()
 cy.get('i.material-icons').filter((i, el) => el.textContent.trim() === 'event').should('have.length.gte', 2);
 
 // 버튼확인
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 검색 조건 입력문구 확인
 dateInputs().should('have.length.at.least', 1);
@@ -199,7 +199,7 @@ cy.get('span').filter(':visible').contains('정보 사용자').should('be.visibl
     cy.wait(500);
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     //검증 코드
@@ -310,7 +310,7 @@ cy.get('span').filter(':visible').contains('정보 사용자').should('be.visibl
     cy.wait(500);
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     //검증 코드
@@ -364,7 +364,7 @@ dateInputs().eq(0)
     // 달력 아이콘이 2개 존재하는지 확인
     cy.get('i.material-icons').filter((i, el) => el.textContent.trim() === 'event').should('have.length.gte', 2); 
     // 검색 버튼확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인 
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="그룹"]').filter(':visible').should('be.visible');
@@ -407,7 +407,7 @@ dateInputs().eq(0)
 
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     //검증 코드
@@ -501,7 +501,7 @@ dashboardStats2.forEach((stat) => {
     // 달력 아이콘이 2개 존재하는지 확인
     cy.get('i.material-icons').filter((i, el) => el.textContent.trim() === 'event').should('have.length.gte', 2); 
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
 
@@ -599,7 +599,7 @@ cy.get('body').type('{esc}');
 cy.wait(500);
 
 // 검색 버튼 클릭
-cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 cy.wait(1000);
 
 

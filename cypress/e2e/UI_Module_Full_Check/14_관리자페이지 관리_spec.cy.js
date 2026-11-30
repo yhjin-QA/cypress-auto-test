@@ -144,7 +144,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 검색입련 이름 확인
     cy.get('input[aria-label="이름"]').filter(':visible').should('be.visible');
     // 검색버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // v버튼 아이콘 존재확인
     cy.get('.material-icons').filter(':visible').contains('keyboard_arrow_down').should('be.visible');
      // 표열의 이름 확인 
@@ -176,7 +176,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 검색입련 이름 확인
     cy.get('input[aria-label="이름"]').filter(':visible').should('be.visible');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // v버튼 아이콘 존재확인
     cy.get('.material-icons').filter(':visible').contains('keyboard_arrow_down').should('be.visible');
     // 표열의 이름 확인 
@@ -241,7 +241,7 @@ describe('로그캐치 사이트 테스트', () => {
      // 토글 문구 확인
      cy.get('label').filter(':visible').contains('라이선스 사용 여부').should('be.visible');
      // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 열 문구 확인 
      cy.get('th').filter(':visible').contains('이름').should('be.visible');
      // 2.9.1.262_r35274 상태 -> 조건 문구 변경
@@ -308,7 +308,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('input[aria-label="시작 IP"]').filter(':visible').should('be.visible');
      cy.get('input[aria-label="종료 IP"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 열 문구 확인 
      cy.get('th').filter(':visible').contains('차단 날짜').should('be.visible');
      cy.get('th').filter(':visible').contains('마지막 접속 날짜').should('be.visible');
@@ -345,7 +345,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('input[aria-label="이름"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label*="Address"]').should('be.visible');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 표 열 문구 확인 
     cy.get('th').filter(':visible').contains('proxy').should('be.visible');
     cy.get('th').filter(':visible').contains('Proxy Address').should('be.visible');
@@ -376,7 +376,7 @@ describe('로그캐치 사이트 테스트', () => {
      //2.9.1.262_r35274 상태 -> 조건으로 문구 변경
      cy.get('input[aria-label="조건"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // v버튼 아이콘 존재확인
     cy.get('.material-icons').filter(':visible').contains('keyboard_arrow_down').should('be.visible');
     // 정책 추가버튼 확인
@@ -406,7 +406,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     cy.contains('.c-headline', '개인정보 탐색 서버').should('exist');
     // 정책 추가 + 버튼 확인
     cy.get('.material-icons.theme--dark') .contains('add').should('be.visible');
@@ -446,7 +446,7 @@ describe('로그캐치 사이트 테스트', () => {
     //2.9.1.262_r35274 상태 -> 조건 문구 변경
     cy.get('input[aria-label="조건"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 표 열 문구 확인 
     cy.get('th').filter(':visible').contains('파일 다운로드 그룹').should('be.visible');
     cy.get('th').filter(':visible').contains('제목').should('be.visible');
@@ -478,7 +478,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.contains('button.side-menu', '관리').click({ force: true });
     cy.wait(1000);
     cy.log('--- 서브메뉴 [메니저 메뉴 코드 관리] 클릭 ---');
-    cy.contains('.v-list__tile__title', '메니저 메뉴 코드 관리').should('be.visible').click({ force: true });
+    cy.contains('.v-list__tile__title', /^\s*[메매]니저 메뉴 코드 관리\s*$/).should('be.visible').click({ force: true });
     cy.wait(4000); // 화면 전환 대기
     cy.log('--- 화면 검증 시작 ---');
     // 새로고침 버튼확인 
@@ -491,7 +491,7 @@ describe('로그캐치 사이트 테스트', () => {
     // // 2.9.1.262_r35274 상태 -> 조건 문구 변경
     cy.get('input[aria-label="조건"]').filter(':visible').should('be.visible');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 동기화 버튼 확인 
     cy.get('input[aria-label="동기화 그룹 선택"]').filter(':visible').should('be.visible');
     cy.get('.v-btn__content').filter(':visible').contains('동기화').should('be.visible');

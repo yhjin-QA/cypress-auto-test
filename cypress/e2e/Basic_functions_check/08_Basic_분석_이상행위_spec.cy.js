@@ -173,7 +173,7 @@ describe('08_Basic_분석_이상행위', () => {
     cy.url().should('include', 'dateFrom=').and('include', 'dateTo=');
     cy.get('input[placeholder="정책 선택"]').should('exist');
     cy.get('input[placeholder="메시지 + 정책명 검색"]').type(POLICY, { force: true });
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1500);
     cy.get('.v-toolbar__title').filter(':visible').contains('경보').should('exist');
     cy.get('.basic-filter-panel__clear-all').filter(':visible').click({ force: true });

@@ -76,9 +76,8 @@ const checkPeriodKept = (when) => {
     OBS_0038964[when] = { 재현: repro, 저장한값: [ymd, ymd], 다시연값: v };
     cy.writeFile('cypress/probe/D06X_0038964_관찰.json', OBS_0038964, { log: false });
     if (repro) cy.log(`⚠️ Mantis 0038964 재현 — ${when} : 저장 ${ymd} ~ ${ymd} → 다시 연 값 ${v[0]} ~ ${v[1]}`);
-    /* [0038964 해결 후 주석 해제]
+    // [2.9.10.0 !1559 · Mantis 0038964 해결 → 판정 주석 해제]
     cy.then(() => expect(v, `[0038964] ${when} — 저장 후 다시 연 대상기간 (저장값 ${ymd} ~ ${ymd})`).to.deep.equal([ymd, ymd]));
-    */
   });
 };
 

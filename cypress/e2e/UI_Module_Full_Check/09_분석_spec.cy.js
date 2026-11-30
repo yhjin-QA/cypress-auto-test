@@ -150,7 +150,7 @@ cy.get('.version-notice').filter(':visible')
 // 검색 영역
 cy.get('i.v-icon.material-icons').filter(':visible').contains('search').should('exist');
 cy.get('input[placeholder="정책명 / 설명 / 라벨 검색"]').should('be.visible');
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // [변경] 탐지 대상 / 라벨 - label → placeholder 기반으로 변경됨
 // ※ 2.9.5.0: placeholder가 '탐지 대상'(띄어쓰기 포함)
@@ -723,7 +723,7 @@ cy.get('.date-range-picker input[placeholder="YYYY-MM-DD"] /* [2.9.9.0] type=dat
 cy.get('.date-range-picker input[placeholder="YYYY-MM-DD"] /* [2.9.9.0] type=date → 달력 입력 */').eq(1).should('be.visible'); // To
 cy.get('.date-range-sep').filter(':visible').contains('~').should('be.visible');
 
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 위험도 필터 (기존과 동일)
 cy.contains('.filter-label', '위험도').should('be.visible');

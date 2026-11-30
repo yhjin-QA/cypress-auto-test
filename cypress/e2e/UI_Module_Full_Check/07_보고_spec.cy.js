@@ -193,7 +193,7 @@ describe('로그캐치 사이트 테스트', () => {
      //cy.get('.v-chip__content').filter(':visible').contains('like').should('be.visible');
     
     //검색 버튼 존재 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 전체 건수 버튼 존재확인 
     cy.get('.v-btn__content').filter(':visible').contains('전체 건수').should('be.visible');
     //표열 문구확인
@@ -250,7 +250,7 @@ describe('로그캐치 사이트 테스트', () => {
      
     
      //검색 버튼 존재확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     //개인정보 문구 확인
     cy.get('label').filter(':visible').contains('개인정보').should('be.visible');
     cy.get('label').filter(':visible').contains('미등록 사용자 제외').should('be.visible');
@@ -284,7 +284,7 @@ describe('로그캐치 사이트 테스트', () => {
     //토글문구확인 
     cy.get('.v-label').filter(':visible').contains('미등록 사용자 제외').should('be.visible');
     //검색버튼 존재확인인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 문구확인 
     cy.get('label').filter(':visible').contains('미등록 사용자 제외').should('be.visible');
     //표열 문구확인
@@ -325,7 +325,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('input[aria-label="개인정보 건수"]').parents('.v-input').find('.v-chip__content').contains('≥').should('be.visible');
      
     //검색버튼 존재확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 문구확인 
     cy.get('label').filter(':visible').contains('미등록 사용자 제외').should('be.visible');
     //표열 문구확인
@@ -364,7 +364,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('input[aria-label="행위 유형"]').filter(':visible').should('be.visible');
 
     //검색 버튼 존재확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 전체 건수 버튼 존재확인 
     cy.get('.v-btn__content').filter(':visible').contains('전체 건수').should('be.visible');
     //토글 문구 확인
@@ -401,7 +401,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 종료날짜 달력 아이콘확인
     cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1).closest('.v-input').find('.material-icons:contains("event")').should('be.visible');
      // 버튼확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     //검색 조건 입력문구 확인
     cy.get('label').filter(':visible').contains('기간').should('be.visible');
     cy.get('label').filter(':visible').contains('추적 타입').should('be.visible');
@@ -419,7 +419,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 종료날짜 달력 아이콘확인
     cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1).closest('.v-input').find('.material-icons:contains("event")').should('be.visible');
     // 검색 버튼확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인 
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="그룹"]').filter(':visible').should('be.visible');
@@ -437,7 +437,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 종료날짜 달력 아이콘확인
     cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1).closest('.v-input').find('.material-icons:contains("event")').should('be.visible');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.log('✅ 업무 시스템 별 탭 진입 및 데이터 출력 확인 완료!');
@@ -457,7 +457,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 종료날짜 달력 아이콘확인
     cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1).closest('.v-input').find('.material-icons:contains("event")').should('be.visible');
     // 검색 버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('span').filter(':visible').contains('정보 사용자').should('be.visible');
@@ -474,7 +474,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 종료날짜 달력 아이콘확인
     cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1).closest('.v-input').find('.material-icons:contains("event")').should('be.visible');
     // 검색 버튼확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색 조건 입력 문구확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="그룹"]').filter(':visible').should('be.visible');
@@ -490,7 +490,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 종료날짜 달력 아이콘확인
     cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1).closest('.v-input').find('.material-icons:contains("event")').should('be.visible');
     // 검색 버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.log('✅ 현황 - 종합현황 - [업무 시스템 별]탭 진입 및 데이터 출력 확인 완료!');
@@ -510,7 +510,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
     // 검색버튼 존재 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 업무시스템 검색문구 확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="소속"]').filter(':visible').should('be.visible');
@@ -548,7 +548,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('--- 화면 검증 시작 ---');
      cy.contains('.c-headline', '검색 조건').should('exist');
      // 검색버튼 존재 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 업무시스템 검색문구 확인
      cy.get('input[aria-label="소명 상태"]').filter(':visible').should('be.visible');
      cy.get('input[aria-label="소명 유형"]').filter(':visible').should('be.visible');
@@ -574,7 +574,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('--- 화면 검증 시작 ---');
      cy.contains('.c-headline', '검색 조건').should('exist');
      // 검색버튼 존재 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 업무시스템 검색문구 확인
      cy.get('input[aria-label="이상행위 유형"]').filter(':visible').should('be.visible');
      cy.get('input[aria-label="경보 등급"]').filter(':visible').should('be.visible');
@@ -596,7 +596,7 @@ describe('로그캐치 사이트 테스트', () => {
       cy.log('--- 화면 검증 시작 ---');
       cy.contains('.c-headline', '검색 조건').should('exist');
       // 검색버튼 존재 확인
-      cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
       // 업무시스템 검색문구 확인
       cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
       cy.get('input[aria-label="소속"]').filter(':visible').should('be.visible');
@@ -853,7 +853,7 @@ describe('로그캐치 사이트 테스트', () => {
      //엑셀다운로드 버튼 존재 확인
      cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
      //검색 버튼 존재확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 문구열 확인
      cy.get('th').filter(':visible').contains('접속기록 날짜').should('be.visible');
      cy.get('th').filter(':visible').contains('점검 횟수').should('be.visible');
@@ -876,7 +876,7 @@ describe('로그캐치 사이트 테스트', () => {
      //엑셀다운로드 버튼 존재 확인
      cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
      //검색 버튼 존재확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 문구열 확인
      cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
      cy.get('th').filter(':visible').contains('파일명').should('be.visible');
@@ -1135,7 +1135,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.get('.v-chip__content').filter(':visible').contains('like').should('be.visible');
        cy.get('.v-btn__content').filter(':visible').contains('들여오기').should('be.visible');
        cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
-       cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
        // menu 탭 표 컬럼 확인
        cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
        cy.get('th').filter(':visible').contains('메뉴 명').should('be.visible');
@@ -1420,7 +1420,7 @@ describe('로그캐치 사이트 테스트', () => {
        // 버튼 확인 
        cy.get('.v-btn__content').filter(':visible').contains('들여오기').should('be.visible');
        cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
-       cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
        // 표 컬럼 확인
        cy.get('th').filter(':visible').contains('발견 일시').should('be.visible');
        cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
@@ -1443,7 +1443,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.get('input[aria-label="URI 주소"]').filter(':visible').should('be.visible');
        cy.get('.v-label').filter(':visible').contains('등록된 URI').should('be.visible');
        // 버튼 확인 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
        // 표 컬럼 확인
        cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
        cy.get('th').filter(':visible').contains('HTTP Method').should('be.visible');
@@ -1527,7 +1527,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('input[aria-label="로그 파일"]').filter(':visible').should('be.visible');
      cy.get('.v-label').filter(':visible').contains('tail').should('be.visible');
      // 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      cy.log('✅ 운영 - 태스크 - [로그 뷰] 출력 확인 완료 ');
 
 
@@ -1544,7 +1544,7 @@ describe('로그캐치 사이트 테스트', () => {
      //검색조건 입력란 확인인
      cy.get('input[aria-label="태스크 그룹"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 컬럼 확인
      cy.get('th').filter(':visible').contains('날짜').should('be.visible');
      cy.get('th').filter(':visible').contains('태스크 그룹').should('be.visible');
@@ -1591,7 +1591,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('span[title="정책 유형 선택 (ALL)"]').should('be.visible');
     cy.get('input[aria-label="플랜 이름"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      //체크박스
      cy.contains('label', '삭제/완료된 플랜 보기').parent().find('.v-input--selection-controls__input').should('be.visible');
      cy.get('.v-label').filter(':visible').contains('삭제/완료된 플랜 보기').should('be.visible');
@@ -1767,9 +1767,9 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(2000);
     cy.log('--- 화면 검증 시작 ---');
     // 설명: 'v-btn__content' 안에 '검색'이라는 글자가 있고, 눈에 보이는지 확인
-    cy.contains('.v-btn__content', '검색').should('exist');
+    cy.contains('.v-btn__content:not(:contains("초기화"))', '검색').should('exist');
     //검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 달력 아이콘 확인
     cy.get('.material-icons').filter(':visible').contains('event').should('be.visible');
     //자동갱신안함 문구확인
@@ -1836,7 +1836,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 검색입련 이름 확인
     cy.get('input[aria-label="이름"]').filter(':visible').should('be.visible');
     // 검색버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // v버튼 아이콘 존재확인
     cy.get('.material-icons').filter(':visible').contains('keyboard_arrow_down').should('be.visible');
      // 표열의 이름 확인 
@@ -1868,7 +1868,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 검색입련 이름 확인
     cy.get('input[aria-label="이름"]').filter(':visible').should('be.visible');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // v버튼 아이콘 존재확인
     cy.get('.material-icons').filter(':visible').contains('keyboard_arrow_down').should('be.visible');
     // 표열의 이름 확인 
@@ -1931,7 +1931,7 @@ describe('로그캐치 사이트 테스트', () => {
      // 토글 문구 확인
      cy.get('label').filter(':visible').contains('라이선스 사용 여부').should('be.visible');
      // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 열 문구 확인 
      cy.get('th').filter(':visible').contains('이름').should('be.visible');
      cy.get('th').filter(':visible').contains('상태').should('be.visible');
@@ -1961,7 +1961,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('input[aria-label="시작 IP"]').filter(':visible').should('be.visible');
      cy.get('input[aria-label="종료 IP"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 열 문구 확인 
      cy.get('th').filter(':visible').contains('차단 날짜').should('be.visible');
      cy.get('th').filter(':visible').contains('마지막 접속 날짜').should('be.visible');
@@ -1996,7 +1996,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('input[aria-label="이름"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label*="Address"]').should('be.visible');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 표 열 문구 확인 
     cy.get('th').filter(':visible').contains('proxy').should('be.visible');
     cy.get('th').filter(':visible').contains('Proxy Address').should('be.visible');
@@ -2026,7 +2026,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('input[aria-label="값"]').filter(':visible').should('be.visible');
      cy.get('input[aria-label="상태"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // v버튼 아이콘 존재확인
     cy.get('.material-icons').filter(':visible').contains('keyboard_arrow_down').should('be.visible');
     // 정책 추가버튼 확인
@@ -2053,7 +2053,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     cy.contains('.c-headline', '개인정보 탐색 서버').should('exist');
     // 정책 추가 + 버튼 확인
     cy.get('.material-icons.theme--dark') .contains('add').should('be.visible');
@@ -2089,7 +2089,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('input[aria-label="파일 다운로드 그룹"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="상태"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 표 열 문구 확인 
     cy.get('th').filter(':visible').contains('파일 다운로드 그룹').should('be.visible');
     cy.get('th').filter(':visible').contains('제목').should('be.visible');
@@ -2119,7 +2119,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.contains('button.side-menu', '관리').click({ force: true });
     cy.wait(1000);
     cy.log('--- 서브메뉴 [메니저 메뉴 코드 관리] 클릭 ---');
-    cy.contains('.v-list__tile__title', '메니저 메뉴 코드 관리').should('be.visible').click({ force: true });
+    cy.contains('.v-list__tile__title', /^\s*[메매]니저 메뉴 코드 관리\s*$/).should('be.visible').click({ force: true });
     cy.wait(4000); // 화면 전환 대기
     cy.log('--- 화면 검증 시작 ---');
     // 새로고침 버튼확인 
@@ -2131,7 +2131,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('input[aria-label="이름"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="상태"]').filter(':visible').should('be.visible');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 동기화 버튼 확인 
     cy.get('input[aria-label="동기화 그룹 선택"]').filter(':visible').should('be.visible');
     cy.get('.v-btn__content').filter(':visible').contains('동기화').should('be.visible');
@@ -2367,7 +2367,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('input[aria-label="IP"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="검색 대상"]').filter(':visible').should('be.visible'); 
     //검색버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     //표열 문구확인
     cy.get('th').filter(':visible').contains('순번').should('be.visible');
     cy.get('th').filter(':visible').contains('발생 일시').should('be.visible');

@@ -76,8 +76,8 @@ const tables = ($b) => [...content($b).querySelectorAll('table')].filter(shown).
   const trs = body ? [...body.querySelectorAll('tr')].filter(shown) : [];
   return {
     th: [...tb.querySelectorAll('thead th')].map(cleanTh).filter(Boolean),
-    rows: trs.filter((tr) => !/No data available|데이터가 없습니다|항목이 없습니다/.test(t(tr))).length, // [2.9.9.0] 빈 목록 문구 한글화
-    empty: trs.some((tr) => /No data available|데이터가 없습니다/.test(t(tr)))
+    rows: trs.filter((tr) => !/No data available|데이터가 없습니다|항목이 없습니다|조회 결과가 존재하지 않습니다/.test(t(tr))).length, // [2.9.9.0] 빈 목록 문구 한글화 · [2.9.10.0] 「조회 결과가 존재하지 않습니다」
+    empty: trs.some((tr) => /No data available|데이터가 없습니다|조회 결과가 존재하지 않습니다/.test(t(tr)))
   };
 });
 const tableWith = ($b, th) => tables($b).find((v) => th.every((h) => v.th.includes(h)));

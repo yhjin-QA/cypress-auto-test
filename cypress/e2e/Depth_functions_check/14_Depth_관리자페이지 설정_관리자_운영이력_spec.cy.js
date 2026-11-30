@@ -213,7 +213,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     cy.get('input[aria-label="IP"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="검색 대상"]').filter(':visible').should('be.visible'); 
     //검색버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     //표열 문구확인
     cy.get('th').filter(':visible').contains('순번').should('be.visible');
     cy.get('th').filter(':visible').contains('발생 일시').should('be.visible');
@@ -287,7 +287,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
      cy.get('body').type('{esc}'); 
      
      // 검색버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
         // ==========================================================
     // STEP: 검색 결과 테이블 검증 (오토유저 추가 이력 확인)
@@ -329,10 +329,12 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     // 3. 해당 행 상세 검증
     cy.get('@autoUserRow').should('be.visible').within(() => {
       // [발생자]
-      cy.contains('span.ellipsis', exact('Admin(admin)')).should('be.visible');
+      // [2.9.10.0] admin 표시 이름이 인사연동 뒤 바뀜 (Mantis 0039321) → 계정 (admin) 만 확인
+      cy.contains('span.ellipsis', /\(admin\)\s*$/).should('be.visible');
 
       // [IP] - 실행 PC에 따라 다를 수 있음
-      cy.contains('span.ellipsis', /^\s*(10\.10\.54\.5|10\.10\.0\.210|10\.10\.0\.12|10\.10\.54\.1)\s*$/)
+      // [12-01] 실행 PC IP 가 10.10.0.72 로 바뀌어 목록에 없음 → 삭제 행 확인과 같이 IPv4 형식만 검증
+      cy.contains('span.ellipsis', /^\s*\d{1,3}(\.\d{1,3}){3}\s*$/)
         .should('be.visible');
 
       // [이벤트]
@@ -372,7 +374,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
      
      
      // 검색버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
     // ==========================================================
     // STEP: 검색 결과 테이블 검증 (오토유저 삭제 이력 확인)
@@ -413,7 +415,8 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     // 3. 해당 행 상세 검증
     cy.get('@autoUserDelRow').should('be.visible').within(() => {
       // [발생자]
-      cy.contains('span.ellipsis', exactDel('Admin(admin)')).should('be.visible');
+      // [2.9.10.0] admin 표시 이름이 인사연동 뒤 바뀜 (Mantis 0039321) → 계정 (admin) 만 확인
+      cy.contains('span.ellipsis', /\(admin\)\s*$/).should('be.visible');
 
       // [IP] - 실행 PC마다 다르므로 IPv4 형식만 검증
       cy.contains('span.ellipsis', /^\s*\d{1,3}(\.\d{1,3}){3}\s*$/).should('be.visible');

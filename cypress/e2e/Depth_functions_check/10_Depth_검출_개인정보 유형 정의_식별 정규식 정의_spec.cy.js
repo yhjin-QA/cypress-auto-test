@@ -583,7 +583,7 @@ cy.log('✅ 검출 탭 진입 성공');
     cy.wait(1000); // 자동완성 또는 검색 결과 갱신 대기
     
 //검색버튼 클릭
-cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 cy.wait(1000);
 
 
@@ -622,7 +622,7 @@ cy.wait(1000);
     }
     if (left <= 0) { cy.log('⚠️ 60초 안에 방금 보낸 기록 행 없음'); return; }
     cy.wait(10000, { log: false });
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1500, { log: false });
     look(left - 1);
   });

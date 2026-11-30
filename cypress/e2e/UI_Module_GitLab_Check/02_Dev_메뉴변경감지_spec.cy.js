@@ -443,7 +443,8 @@ describe('로그캐치 사이트 테스트', () => {
       // 아이콘이 아닌 글자 (예: ADMIN 님)
       $body.find('span, div, a, button')
         .filter((i, e) => _vis(e) && inHeader(e, win) && e.children.length === 0 && _tx(e) && !iconName(e) && _tx(e).length <= 20)
-        .each((i, e) => { out.push(`글자:${_tx(e)}`); });
+        // 「○○ 님」 은 계정 표시 이름이라 바뀔 수 있음 (11-30 .21 · .51 : 인사연동 뒤 ADMIN → 최관리 · Mantis 0039321) → 「(사용자 이름) 님」 으로 기록
+        .each((i, e) => { out.push(/님$/.test(_tx(e)) ? '글자:(사용자 이름) 님' : `글자:${_tx(e)}`); });
       return [...new Set(out)];
     };
     // 열린 펼침 목록 닫기 : Esc 로 안 닫히는 목록이 있어(11-30 첫 실행 — 열린 채로 남아 서브메뉴 감지에 섞임) 화면 오른쪽 아래 빈 곳 클릭

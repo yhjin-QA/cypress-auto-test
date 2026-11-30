@@ -284,7 +284,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('input[aria-label="IP"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="검색 대상"]').filter(':visible').should('be.visible'); 
     //검색버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     //표열 문구확인
     cy.get('th').filter(':visible').contains('순번').should('be.visible');
     cy.get('th').filter(':visible').contains('발생 일시').should('be.visible');
@@ -322,7 +322,7 @@ describe('로그캐치 사이트 테스트', () => {
 
      // [2.9.7] 운영 이력 IP = 스크립트를 실행한 PC IP(실행 위치마다 다름: 10.10.54.5 / 10.10.0.72 등)
      //   → --env ADMIN_IP 로 지정하거나, 지정이 없으면 방금 로그인한 Admin 이력의 IP를 읽어서 사용
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
      cy.wait(2000);
      cy.get('th').filter(':visible').then(($ths) => {
        // 머리글에 정렬 아이콘 글자(arrow_upward 등)가 붙어 있어 아이콘을 뺀 글자로 비교
@@ -347,7 +347,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('.v-menu__content:visible').contains('.v-list__tile__title', '전체').should('be.visible').click({ force: true });
      cy.wait(1000);    
      // 검색버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
      //검색결과 검증
      // 1. 검색한 IP(@adminIp)가 포함된 테이블 행(tr)을 먼저 찾습니다.
@@ -355,7 +355,8 @@ describe('로그캐치 사이트 테스트', () => {
      cy.contains('tbody tr', ip).should('be.visible') // 화면에 결과가 렌더링될 때까지 대기
      .within(() => {
     
-      cy.get('span.ellipsis').contains('Admin(admin)').should('be.visible');
+      // [2.9.10.0] admin 표시 이름이 인사연동 뒤 「Admin」 → 「최관리」 로 바뀜 (Mantis 0039321 · !1551 manager 이름 동기화 · 11-30) → 계정 (admin) 만 확인
+      cy.get('span.ellipsis').contains(/\(admin\)\s*$/).should('be.visible');
       cy.get('span.ellipsis').contains(ip).should('be.visible');
      });
      });
@@ -380,7 +381,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('body').type('{esc}'); 
          
      // 검색버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
      //검색결과 검증
      // 1. 검색한 IP(@adminIp)가 포함된 테이블 행(tr)을 먼저 찾습니다.
@@ -413,7 +414,7 @@ describe('로그캐치 사이트 테스트', () => {
      // 운영 이력 검색 API — 엿보기만 함(요청을 바꾸지 않음)
      cy.intercept('POST', /\/logcatch\/common\/com06\/work-history(\?|$)/).as('wh');
      const search = (step) => {
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        return cy.wait('@wh', { timeout: 20000 }).then((x) => {
          const res = x.response || {};
          const body = res.body || {};
@@ -454,10 +455,9 @@ describe('로그캐치 사이트 테스트', () => {
          });
          return;
        }
-       // 400 : 관찰로 남기고 이미 확인된 「로그인」 으로 이어 감
+       // [2.9.10.0 !1587 · Mantis 0039006 해결] 기록만 → 판정 : 이벤트를 비운 검색도 200 이어야 함
        b15('관찰_이벤트비운검색', `검색 대상 시스템 이벤트 + 이벤트 비움 → ${r2.st} ${r2.msg} — Mantis 0039006`);
-       cy.log('⚠️ 이벤트를 비운 검색이 조회 오류(Mantis 0039006) — 「로그인」 으로 검증을 이어 감 (B15_운영이력_이벤트.json)');
-       cy.wrap([]).as('kinds');
+       expect(r2.st, `이벤트 비운 검색 응답 (Mantis 0039006 재발 · ${r2.msg})`).to.eq(200);
      });
 
      // 이벤트 목록(드롭다운)에서 같은 이름이 하나뿐인 이벤트 고르기
@@ -494,6 +494,8 @@ describe('로그캐치 사이트 테스트', () => {
      // 검색 → 재검색 결과를 먼저 기록 (실패해도 원인을 볼 수 있게)
      search('고른 이벤트로 재검색').then((r) => {
        if (r.st === 200) return;
+       // [2.9.10.0 !1587 · Mantis 0039006 해결] 고른 이벤트 재검색이 200 이 아니면 실패 (옛 「로그인」 우회는 아래에 남겨 둠 — 실행되지 않음)
+       expect(r.st, `「고른 이벤트」 재검색 응답 (Mantis 0039006 재발 · ${r.msg})`).to.eq(200);
        // [13:57 실행] 「선택」 으로 재검색 → 400 (Mantis 0039006 — 이상행위 결과 조회 기록이 「선택」 이벤트라 그 결과에 섞임)
        //   → 같은 오류면 기록만 하고 고른 이벤트를 해제한 뒤 「로그인」 으로 다시 검색 · 검증
        expect(r.msg, `재검색 응답 ${r.st} (0039006 오류가 아니면 실패)`).to.include('For input string');
@@ -557,7 +559,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('body').type('{esc}'); 
          
      // 검색버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
      //검색결과 검증
      // 1. 검색한 IP('10.10.0.210')가 포함된 테이블 행(tr)을 먼저 찾습니다.
@@ -593,12 +595,12 @@ describe('로그캐치 사이트 테스트', () => {
      });
 
      // 검색버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
      //검색결과 검증코드 
      // 시스템 경보가 없는 가정하에 검증코드
      // 수많은 td 중에서 '현재 화면에 보이는(visible)' td만 걸러낸 뒤 텍스트를 찾습니다.
-     cy.get('td').filter(':visible').contains(/No data available|데이터가 없습니다/).should('be.visible'); // [2.9.9.0] 빈 목록 문구 한글화
+     cy.get('td').filter(':visible').contains(/No data available|데이터가 없습니다|조회 결과가 존재하지 않습니다/).should('be.visible'); // [2.9.10.0] 「조회 결과가 존재하지 않습니다」 · [2.9.9.0] 빈 목록 문구 한글화
 
 
      //검색조건에서  Administrators IP 검색고정하고 검색대상: 파일 내려받기 검색조회 ---------------------------
@@ -624,12 +626,12 @@ describe('로그캐치 사이트 테스트', () => {
      });
 
      // 검색버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
      //검색결과 검증코드 
      // 시스템 경보가 없는 가정하에 검증코드
      // 수많은 td 중에서 '현재 화면에 보이는(visible)' td만 걸러낸 뒤 텍스트를 찾습니다.
-     cy.get('td').filter(':visible').contains(/No data available|데이터가 없습니다/).should('be.visible'); // [2.9.9.0] 빈 목록 문구 한글화
+     cy.get('td').filter(':visible').contains(/No data available|데이터가 없습니다|조회 결과가 존재하지 않습니다/).should('be.visible'); // [2.9.10.0] 「조회 결과가 존재하지 않습니다」 · [2.9.9.0] 빈 목록 문구 한글화
 
      cy.log('✅ 설정 - 관리자 - [운영 이력] 출력 확인 완료');
 
@@ -782,7 +784,16 @@ describe('로그캐치 사이트 테스트', () => {
         });
         if (!T.labels) {
           // 실행 이력 : 검색 조건 · 검색 요청
-          ['플로우', '개시 경로', '실행 상태'].forEach((l) => cy.get(`input[aria-label="${l}"]`).filter(':visible').should('have.length', 1));
+          // [2.9.10.0] 실행 이력 검색 조건 칸 이름(aria-label)이 사라지고 「전체」만 보임 (11-30 .21) → 이름이 있으면 이름으로, 없으면 칸 수로 확인 (UI 15 와 같은 방식)
+          cy.get('body').then(($b) => {
+            const want = ['플로우', '개시 경로', '실행 상태'];
+            const named = want.filter((l) => $b.find(`input[aria-label="${l}"]`).filter((j, e) => vis(e)).length);
+            if (named.length === want.length) named.forEach((l) => cy.get(`input[aria-label="${l}"]`).filter(':visible').should('have.length', 1));
+            else {
+              cy.log(`⚠️ 실행 이력 검색 조건 칸 이름 없음 — 칸 수만 확인 (이름 있는 칸: ${named.join(', ') || '없음'})`);
+              cy.get('.v-select').filter(':visible').should('have.length.at.least', want.length);
+            }
+          });
           cy.intercept('GET', /\/api\/v1\/flow-execution-history/).as('B15F_hist');
           cy.get('.v-btn').filter((j, e) => vis(e) && tx(e) === '검색').click({ force: true });
           cy.wait('@B15F_hist', { timeout: 30000 }).its('response.statusCode').should('eq', 200);

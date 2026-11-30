@@ -49,7 +49,8 @@ describe('로그캐치 사이트 테스트', () => {
     //   값은 형식만 맞춘 가짜 (주민번호 체크섬 맞춤 · 테스트 카드번호). 비밀번호는 Node(crmFetch)가 cypress.env.json 에서 직접 읽음
     cy.task('crmFetch', {
       userId: 'user001', path: '/crm/dlp_tester.jsp', method: 'POST', maxBody: 0,
-      form: { action: 'send', chatMsg: `[자동화 검출 생성 ${new Date().toISOString()}] 주민번호 900101-1234568 / 휴대폰 010-1234-5678 / 이메일 auto.dlp@test.co.kr / 카드 4111-1111-1111-1111` },
+      // [2.9.10.0] 사업자번호 추가 — 검출 탭에는 PATH 검출(사업자번호)만 나오고 이메일 등 PATTERN 검출은 안 나옴 (Mantis 0039177 · Depth 02_검출과 같은 메시지)
+      form: { action: 'send', chatMsg: `[자동화 검출 생성 ${new Date().toISOString()}] 주민번호 900101-1234568 / 휴대폰 010-1234-5678 / 이메일 auto.dlp@test.co.kr / 카드 4111-1111-1111-1111 / 사업자번호 124-81-00998` },
     }, { timeout: 90000, log: false }).then((r) => {
       cy.log(`🧪 검출 데이터 생성 (dlp_tester.jsp) : 로그인 ${r.login} · 전송 ${r.status} ${r.error || ''}`);
       cy.writeFile('cypress/probe/검출생성_dlp_tester.json', { at: new Date().toISOString(), login: r.login, status: r.status, error: r.error }, { log: false });
@@ -141,7 +142,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 이력 > 사용자 추척 서브메뉴 클릭 
     cy.log('--- 이력 > 사용자 추적 클릭 ---');
     // 설명: .v-list__tile__title 클래스 내의 '사용자 추적' 글자를 찾아 클릭
-    cy.contains('.v-list__tile__title', '사용자 추적').should('be.visible').click({ force: true });
+    cy.contains('.v-list__tile__title', '개인정보 이력').should('be.visible').click({ force: true }); // [2.9.10.0 !1589] 「사용자 추적」 → 「개인정보 이력 > 주체정보 추적」
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
@@ -173,7 +174,7 @@ describe('로그캐치 사이트 테스트', () => {
      
     
     //검색 버튼 존재 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 전체 건수 버튼 존재확인 
     cy.get('.v-btn__content').filter(':visible').contains('전체 건수').should('be.visible');
     //표열 문구확인
@@ -210,7 +211,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.wait(1000);
 
      // 검색버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
   
      cy.log('✅ 시작 날짜 지정 성공');
 
@@ -271,7 +272,7 @@ describe('로그캐치 사이트 테스트', () => {
      
     
      //검색 버튼 존재확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     //개인정보 문구 확인
     cy.get('label').filter(':visible').contains('개인정보').should('be.visible');
     //표열 문구확인
@@ -285,12 +286,13 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('th').filter(':visible').contains('개인정보 유형').should('be.visible');
     cy.get('th').filter(':visible').contains('건수').should('be.visible');
     cy.get('th').filter(':visible').contains('개인정보 상세').should('be.visible');
-    cy.get('th').filter(':visible').contains('확인').should('be.visible');
+    // [2.9.10.0 !1515] 처리 열 머리글 「확인」 → 「처리」(⚙ 아이콘)
+    cy.get('th').filter(':visible').contains('처리').should('be.visible');
     cy.get('th').filter(':visible').contains('파일 다운로드').should('be.visible');
 
     //기능동작
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
     cy.log('✅ 이력 - 파일 다운로드 탭 진입 및 데이터 출력 확인 완료!');
 
@@ -328,7 +330,7 @@ cy.log(`🎯 선택할 날짜: ${targetYear}년 ${targetMonth}월 ${targetDay}�
 //     //v3.0.5.0_r34908 토글문구 제거
 //     //cy.get('.v-label').filter(':visible').contains('미등록 사용자 제외').should('be.visible');
 //     //검색버튼 존재확인
-//     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+//     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     
 //     //표열 문구확인
 //     cy.get('th').filter(':visible').contains('접근이력 일시').should('be.visible');
@@ -412,7 +414,7 @@ cy.log(`🎯 선택할 날짜: ${targetYear}년 ${targetMonth}월 ${targetDay}�
 
 
 //     //검색버튼 클릭
-//     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+//     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 //     cy.wait(1000);
     
 //     //표 안의 결과 확인 
@@ -458,7 +460,7 @@ cy.log(`🎯 선택할 날짜: ${targetYear}년 ${targetMonth}월 ${targetDay}�
      //cy.get('input[aria-label="개인정보 건수"]').parents('.v-input').find('.v-chip__content').contains('≥').should('be.visible');
      
     //검색버튼 존재확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     
     //표열 문구확인
     cy.get('th').filter(':visible').contains('접속 일시').should('be.visible');
@@ -544,7 +546,7 @@ cy.log('✅ 시작 날짜 지정 성공');
 
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
 
@@ -576,20 +578,49 @@ const pickStartToday = () => {
     cy.wait(500);
     cy.log('📅 [0039111 대응] 시작일을 오늘로 변경');
 };
+// [2.9.10.0 !1661 · Mantis 0039111] 검출 탭은 기간 검색 뒤 표 위 「하루 단위 날짜 선택 목록」으로 그날 결과를 봄 (11-30 .21 확인)
+//   수정 내용 = 이 날짜 목록을 다시 보이게 한 것 (한 달 기간 전체를 한 번에 보여 주는 것이 아님) → 목록이 보이는지 판정하고 오늘 날짜를 고름
+const _dayToday = () => { const k = new Date(Date.now() + 9 * 3600e3); return `${k.getUTCFullYear()}-${String(k.getUTCMonth() + 1).padStart(2, '0')}-${String(k.getUTCDate()).padStart(2, '0')}`; };
+const _daySel = ($b) => $b.find('.v-select').filter((i, e) => Cypress.$(e).is(':visible') && /^\s*\d{4}-\d{2}-\d{2}\s*$/.test(Cypress.$(e).find('.v-select__selection').first().text()))[0];
+// 날짜 목록은 처음 20개만 그려짐 (Vuetify 목록) → 한 달 기간이면 오늘(맨 아래)이 아직 없음 → 목록을 아래로 내려 다음 20개를 그리게 한 뒤 찾음
+const _pickDayInMenu = (day, n = 0) => cy.get('.v-menu__content:visible').last().then(($m) => {
+    const hit = $m.find('.v-list__tile__title').filter((i, e) => e.textContent.trim() === day)[0];
+    if (hit) { cy.wrap(hit).scrollIntoView().click({ force: true }); return; }
+    const tiles = $m.find('.v-list__tile__title').toArray().map((e) => e.textContent.trim());
+    if (n >= 10) { cy.log(`⚠️ [0039111] 날짜 목록에 ${day} 없음 (그려진 ${tiles.length}개 · 마지막 ${tiles[tiles.length - 1] || '-'})`); return; }
+    $m[0].scrollTop = $m[0].scrollHeight;
+    $m[0].dispatchEvent(new Event('scroll'));
+    cy.wait(500);
+    _pickDayInMenu(day, n + 1);
+});
+const pickDayToday = () => cy.get('body').then(($b) => {
+    const sel = _daySel($b);
+    if (!sel) { cy.log('⚠️ [0039111] 검출 탭 날짜 선택 목록이 보이지 않음'); return; }
+    const today = _dayToday();
+    const cur = Cypress.$(sel).find('.v-select__selection').first().text().trim();
+    if (cur === today) return;
+    cy.wrap(Cypress.$(sel).find('.v-select__slot')[0]).click({ force: true });
+    cy.wait(800);
+    _pickDayInMenu(today);
+    cy.wait(2500);
+    // 고른 날짜가 오늘로 바뀌었는지 확인 (목록에 오늘이 없으면 여기서 실패)
+    cy.get('body', { timeout: 10000 }).should(($b2) => {
+        const s2 = _daySel($b2);
+        expect(s2 ? Cypress.$(s2).find('.v-select__selection').first().text().trim() : null, `[0039111] 날짜 목록에서 오늘(${today}) 선택`).to.eq(today);
+    });
+    cy.log(`📅 [0039111] 날짜 선택 ${cur} → ${today}`);
+});
+const checkDayList = () => cy.get('body').then(($b) => {
+    const sel = _daySel($b);
+    cy.writeFile('cypress/probe/검출탭_날짜목록_2910.json', { 시각: new Date().toISOString(), 보임: !!sel, 고른날짜: sel ? Cypress.$(sel).find('.v-select__selection').first().text().trim() : null }, { log: false });
+    expect(!!sel, '!1661 검출 탭 하루 단위 날짜 선택 목록 표시 (Mantis 0039111)').to.eq(true);
+});
 const monthCheck = () => {
     cy.wait(3000);
-    cy.get('body').then(($b) => {
-        if ($b.find('tbody:visible a:contains("검출"):visible').length) {
-            cy.log('ℹ️ 한 달 기간 검색에서 검출이 바로 조회됨 — 0039111 해결 확인 필요');
-            findDetection(0);
-            return;
-        }
-        cy.log('⚠️ [관찰 0039111] 한 달 기간 검색 결과 0건 → 시작일을 오늘로 바꿔 다시 검색');
-        cy.writeFile('cypress/probe/검출탭_0039111_관찰.json', { 시각: new Date().toISOString(), 결과: '한 달 기간 검색 0건 → 오늘로 바꿔 확인' }, { log: false });
-        pickStartToday();
-        cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
-        findDetection(0);
-    });
+    checkDayList();   // 날짜 선택 목록이 보여야 함 (0039111 수정 확인)
+    pickDayToday();   // 오늘 날짜 고르기 (오늘 만든 검출)
+    // pickStartToday(); — 옛 우회 (시작일을 오늘로) 는 쓰지 않음
+    findDetection(0);
 };
 const DET_TRIES = 10;
 const findDetection = (n) => {
@@ -608,7 +639,9 @@ const findDetection = (n) => {
         }
         cy.log(`⏳ 기간 안 검출 결과 없음 — 30초 후 다시 검색 (${n + 1}/${DET_TRIES})`);
         cy.wait(30000);
-        cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+        cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+        cy.wait(2000);
+        pickDayToday(); // 다시 검색하면 날짜 목록이 처음 날짜로 돌아갈 수 있음
         findDetection(n + 1);
     });
 };
@@ -653,7 +686,7 @@ cy.wait(1000);
      cy.get('input[aria-label="사용자 상태"]').filter(':visible').should('be.visible');
 
     //검색 버튼 존재확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 전체 건수 버튼 존재확인 
     cy.get('.v-btn__content').filter(':visible').contains('전체 건수').should('be.visible');
     //토글 문구 확인
@@ -708,7 +741,15 @@ cy.wait(1000);
      cy.wait(1000);
 
      //검색버튼 클릭
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     // [2.9.10.0 !1594-16 · Mantis 0039210] 「검색」 앞에 「검색 조건 초기화」 단추가 생김 → 그 단추가 눌리면 조건이 모두 기본값(오늘)으로 바뀜
+     //   정확히 「검색」을 눌러 고른 조건(1월 20일 · 리눅스_배송관리 · 미등록)으로 조회되는지 요청 주소로 확인 · 주소는 probe/B02_미등록검색_요청.json
+     cy.intercept('GET', /\/logcatch\/api\/v1\/access-log\?/).as('B02_unreg');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+     cy.wait('@B02_unreg', { timeout: 30000 }).then((x) => {
+       const u = decodeURIComponent(x.request.url);
+       cy.writeFile('cypress/probe/B02_미등록검색_요청.json', { url: u }, { log: false });
+       expect(u, '고른 시작일(1월 20일)로 조회 — 오늘 날짜면 「검색 조건 초기화」가 눌린 것').to.match(/startDate=\d{4}-01-20/);
+     });
      cy.wait(1000);
 
     // [검증] 검색 결과 검증
@@ -744,7 +785,7 @@ cy.get('tbody tr').filter(':visible').first().within(() => {
       cy.wait(1000);
 
       //검색버튼 클릭
-      cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
       cy.wait(1000);
 
     // [검증] 검색 결과 검증
@@ -850,7 +891,7 @@ cy.get('.v-list__tile__title', { timeout: 10000 }).contains('VIP_대량 조회 �
 cy.get('body').type('{esc}');
 
 //검색버튼 클릭
-cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 cy.wait(1000);
 
 // 검색 결과 검증 
@@ -907,7 +948,7 @@ cy.get('.v-list__tile__title', { timeout: 10000 }).contains('사전소명_JEUS_C
 cy.get('body').type('{esc}');
 
 //검색버튼 클릭
-cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 cy.wait(1000);
 
 // 검색 결과 검증 
@@ -1013,7 +1054,7 @@ cy.get('tbody tr')
       // 검색 한 번에 조회가 2번 나갈 때가 있어, 동작마다 새 별칭을 등록해 그 동작 뒤의 요청만 기다림
       let reqN = 0;
       const listReq = () => { reqN += 1; const a = `B02R_l${reqN}`; cy.intercept('GET', /\/api\/v1\/access-log\?/).as(a); return `@${a}`; };
-      const doSearch = () => cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+      const doSearch = () => cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
       const mainTable = () => cy.get('table').filter((i, e) => vis(e) && !e.closest('.v-dialog') && e.querySelectorAll('thead th').length > 5).first();
       const detailCol = ($tbl) => $tbl.find('thead th').toArray().map(tx).findIndex((h) => /상세 접속기록/.test(h));
       const checkDetailCol = (label) => mainTable().then(($tbl) => {
@@ -1025,7 +1066,8 @@ cy.get('tbody tr')
         expect(names.filter((n) => /이상행위/.test(n)), `!1479 ${label} 상세 열에 이상행위 버튼 없음`).to.have.length(0);
       });
       // 페이지 이동은 표 아래 v-pagination 의 chevron_right 버튼, 표시는 「25 ▾ 26-50」 칸 (2.9.9.0)
-      const nextPage = () => cy.get('button.v-pagination__navigation').filter((i, e) => vis(e) && !e.closest('.v-dialog') && /chevron_right/.test(tx(e))).last().click({ force: true });
+      // [2.9.10.0 !1492] 목록 페이저 통일 : .list-pager-center 의 chevron 버튼 2개 + 「26-50 / N」 (.list-pager-info) → 두 모양 모두 찾음
+      const nextPage = () => cy.get('.list-pager-center button, button.v-pagination__navigation').filter((i, e) => vis(e) && !e.closest('.v-dialog') && /chevron_right/.test(tx(e))).last().click({ force: true });
       const pageLabel = (re, label) => cy.get('body').should(($b) => {
         const txt = $b.find('*').filter((i, e) => vis(e) && !e.closest('.v-dialog') && e.children.length === 0 && /^\d+\s*-\s*\d+/.test(tx(e))).toArray().map(tx);
         expect(txt.join(' | '), label).to.match(re);
@@ -1138,6 +1180,8 @@ cy.get('tbody tr')
       cy.wait(3000);
       doSearch();
       cy.wait(5000);
+      // [2.9.10.0 !1661 · Mantis 0039111] 검출 탭은 표 위 날짜 목록으로 하루씩 보여 줌 → 기간이 여러 날이면 첫 날짜가 골라져 있어 오늘 검출이 안 보임 → 오늘을 고름
+      if (typeof pickDayToday === 'function') pickDayToday();
       cy.get('body').then(($b) => {
         const rows = $b.find('tbody tr').filter((i, e) => vis(e) && !e.closest('.v-dialog') && e.children.length > 3 && /검출/.test(tx(e)));
         if (!rows.length) { cy.writeFile('cypress/probe/B02R_검출_관찰.json', { 시각: new Date().toISOString(), 결과: '오늘 검출 행 없음 — !1477 확인 생략' }); return; }

@@ -412,10 +412,13 @@ describe('05_Depth_자산_개인정보탐색', () => {
       note('결과', { 오브젝트: r.오브젝트, 오브젝트화면: r.오브젝트화면, 자산상세: r.상세, 확정처리: r.확정처리, 로그: r.로그 });
       if (zero) {
         // 0039010 증상 : 메타정보 수집 NullPointerException(ScanColumnAll) → 스키마 0 → 결과 0, 태스크는 Success
-        if (r.로그 && r.로그.읽음) {
-          expect(r.로그.NPE_ScanColumnAll, `결과 0건 — 로그에 ${MANTIS} 증상(ScanColumnAll NullPointerException) 이어야 함 (없으면 새 원인)`).to.eq(true);
-        }
+        // [2026-12-01] 2.9.10.0 에서는 NPE(ScanColumnAll) 대신 bean 생성 오류(UnsatisfiedDependencyException) 5건으로 결과 0건 (jar 2.9.9.604 · 0039010 에 댓글 추가)
+        //   → 원인 종류로 먼저 실패시키지 않고, 로그에서 읽은 원인을 아래 판정 문구에 붙임
+        const lg = r.로그 || {};
+        const cause = !lg.읽음 ? '로그 확인 못 함' : lg.NPE_ScanColumnAll ? 'NPE(ScanColumnAll)' : lg.bean오류 ? `bean 생성 오류 ${lg.bean오류}건 (UnsatisfiedDependencyException)` : `ERROR ${lg.ERROR줄 || 0}줄 · 알려진 원인 아님`;
         note(`관찰_${MANTIS}`, `탐색 결과 0건 · 스키마 0 — 메타정보 수집 NPE(${(r.로그 || {}).NPE위치 || '로그 확인 못 함'}), 태스크 결과 ${JSON.stringify((r.로그 || {}).결과 || null)}`);
+        // [2.9.10.0 !1564 · Mantis 0039010 해결] 기록 후 통과 → 실패 : 결과 0건 · 스키마 0 이면 0039010 재발
+        expect(zero, `MariaDB 탐색 결과 0건 · 스키마 0 (Mantis ${MANTIS} 미해결 · 원인 ${cause} · 태스크 결과 ${JSON.stringify(lg.결과 || null)})`).to.eq(false);
         return;
       }
       // 결과가 생겼으면 (0039010 해결 뒤) : 오브젝트 수집 + 기대 컬럼 탐지

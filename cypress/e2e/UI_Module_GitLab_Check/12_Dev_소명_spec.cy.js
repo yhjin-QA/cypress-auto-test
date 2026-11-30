@@ -212,7 +212,7 @@ cy.get('input[aria-label="로그인 아이디"]').should('exist');
 cy.get('input[aria-label="결재 상태"]').should('exist');
 
 // 검색 버튼
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 테이블 컬럼 확인
 cy.get('th').filter(':visible').contains('신청일').should('be.visible');
@@ -250,7 +250,7 @@ checkDateIcons();
 cy.get('i.v-icon.material-icons').filter(':visible').contains('event').should('exist');
 cy.get('input[aria-label="결재 상태"]').should('exist');
 cy.get('i.v-icon--link.material-icons').filter(':visible').contains('settings').should('exist');
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 테이블 컬럼 확인
 cy.get('th').filter(':visible').contains('신청일').should('be.visible');
@@ -289,7 +289,7 @@ cy.get('input[aria-label="신청자"]').should('exist');
 cy.get('i.v-icon--link.material-icons').filter(':visible').contains('arrow_drop_down').should('exist');
 cy.get('input[aria-label="로그인 아이디"]').should('exist');
 cy.get('input[aria-label="결재 상태"]').should('exist');
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 테이블 컬럼 확인
 cy.get('th').filter(':visible').contains('신청일').should('be.visible');
@@ -328,7 +328,7 @@ cy.get('input[aria-label="신청자"]').should('exist');
 cy.get('i.v-icon--link.material-icons').filter(':visible').contains('arrow_drop_down').should('exist');
 cy.get('input[aria-label="로그인 아이디"]').should('exist');
 cy.get('input[aria-label="결재 상태"]').should('exist');
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 테이블 컬럼 확인
 cy.get('th').filter(':visible').contains('신청일').should('be.visible');

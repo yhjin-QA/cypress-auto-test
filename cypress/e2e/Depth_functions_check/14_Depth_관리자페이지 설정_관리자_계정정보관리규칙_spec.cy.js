@@ -176,17 +176,26 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
 
   
 
+    // ==========================================
+    // [2.9.10.0 !1533-4] 화면 이름 바뀜 : 아래 코드는 옛 이름(DB 매핑 키)을 그대로 쓰고, 화면을 찾을 때만 새 이름으로 바꿈
+    //   SW(옛 이름) = 스위치 · 항목 이름 / IN(옛 이름) = 숫자 입력칸 이름 (옛 화면은 스위치 · 입력칸이 같은 이름이었음)
+    // ==========================================
+    const SW_2910 = { '패스워드 오류 시 잠금 설정': '패스워드 오류 허용 횟수', '패스워드 오류 시 잠금 시간 설정': '계정 잠금 시간' };
+    const IN_2910 = { '패스워드 변경 주기': '주기', '패스워드 오류 시 잠금 설정': '허용 횟수', '패스워드 오류 시 잠금 시간 설정': '잠금 시간', '장기 미사용 기간 설정': '기간', '자리 비움': '시간' };
+    const SW = (lb) => SW_2910[lb] || lb;
+    const IN = (lb) => IN_2910[lb] || lb;
+
     // 설정 > 관리자 > [계정 정보 관리 규칙] 탭 클릭
     cy.get('.v-btn__content').filter(':visible').contains('계정 정보 관리 규칙').last().click({ force: true });
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '계정 정보 관리 규칙').should('exist');
     cy.get('input[aria-label="기본 인증 방식"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 변경 주기"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 오류 시 잠금 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="패스워드 오류 시 잠금 시간 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="장기 미사용 기간 설정"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="자리 비움"]').filter(':visible').should('be.visible');
+    // [2.9.10.0 !1533-4] 스위치 이름과 입력칸 이름 분리 · 잠금 항목 이름 변경 (아래 SW · IN 표 참고)
+    Object.keys(IN_2910).forEach((lb) => {
+      cy.contains('.v-label', SW(lb)).filter(':visible').should('be.visible');
+      cy.get(`input[aria-label="${IN(lb)}"]`).should('exist');
+    });
     cy.contains('label', '대소문자 구분없는 접속계정 허용').filter(':visible').should('be.visible');
     //저장 버튼확인 
     cy.get('.v-btn__content').filter(':visible').contains('저장').should('be.visible');
@@ -219,7 +228,7 @@ cy.task('queryPostgresDB', accountRuleSql).then((rows) => {
         // 로그 추가
         cy.log(`[체크박스] 항목: ${label} | DB컬럼: ${param} | DB값: ${dbValue} | 기대 상태: ${isChecked ? '체크됨' : '체크안됨'}`);
 
-        cy.contains('.v-label', label)
+        cy.contains('.v-label', SW(label))
             .parents('.v-input')
             .parent()
             .find('input[type="checkbox"]')
@@ -243,7 +252,7 @@ cy.task('queryPostgresDB', accountRuleSql).then((rows) => {
         cy.log(`[숫자입력] 항목: ${label} | DB컬럼: ${param} | DB값: ${dbValue}`);
       
         // [2.9.7] 같은 aria-label 로 스위치(checkbox)와 숫자 입력칸이 함께 있음 → 숫자 입력칸만
-        cy.get(`input[aria-label="${label}"]:not([type="checkbox"])`)
+        cy.get(`input[aria-label="${IN(label)}"]`)
             .should('exist')
             .should('have.value', String(dbValue));
     });
@@ -273,7 +282,7 @@ cy.task('queryPostgresDB', accountRuleSql).then((rows) => {
   changes.forEach((item) => {
     // [1] 회원님 말씀대로 "스위치 제어"가 무조건 먼저 선행되어야 합니다.
     if (item.hasOwnProperty('flag')) {
-        cy.contains('.v-label', item.label)
+        cy.contains('.v-label', SW(item.label))
             .parents('.v-input')
             .parent()
             .find('input[type="checkbox"]') // 가장 성공률이 높았던 회원님의 탐색 코드
@@ -293,7 +302,7 @@ cy.task('queryPostgresDB', accountRuleSql).then((rows) => {
 
     // [2] 스위치가 켜져서 정상적으로 입력 가능한 상태일 때 값을 입력합니다.
     if (item.hasOwnProperty('value')) {
-        cy.get(`input[aria-label="${item.label}"]:not([type=\"checkbox\"])`)
+        cy.get(`input[aria-label="${IN(item.label)}"]`)
             .clear({ force: true })
             .type(item.value, { force: true });
     }
@@ -388,7 +397,7 @@ cy.task('queryPostgresDB', accountRuleSql).then((rows) => {
         const expectedValue = originalData[param];
         const isChecked = String(expectedValue) === '1';
 
-        cy.contains('.v-label', label)
+        cy.contains('.v-label', SW(label))
             .parents('.v-input')
             .parent()
             .find('input[type="checkbox"]')
@@ -408,7 +417,7 @@ cy.task('queryPostgresDB', accountRuleSql).then((rows) => {
     Object.entries(valueRules).forEach(([label, param]) => {
         const expectedValue = originalData[param];
         
-        cy.get(`input[aria-label="${label}"]:not([type=\"checkbox\"])`)
+        cy.get(`input[aria-label="${IN(label)}"]`)
             .should('exist')
             .should('have.value', String(expectedValue));
     });

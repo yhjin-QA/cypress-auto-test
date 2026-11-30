@@ -129,7 +129,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 이력 > 사용자 추척 서브메뉴 클릭 
     cy.log('--- 이력 > 사용자 추적 클릭 ---');
     // 설명: .v-list__tile__title 클래스 내의 '사용자 추적' 글자를 찾아 클릭
-    cy.contains('.v-list__tile__title', '사용자 추적').should('be.visible').click({ force: true });
+    cy.contains('.v-list__tile__title', '개인정보 이력').should('be.visible').click({ force: true }); // [2.9.10.0 !1589] 「사용자 추적」 → 「개인정보 이력 > 주체정보 추적」 (누르면 주체정보 추적이 열림)
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
@@ -153,7 +153,7 @@ describe('로그캐치 사이트 테스트', () => {
      //cy.get('.v-chip__content').filter(':visible').contains('like').should('be.visible');
     
     //검색 버튼 존재 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 전체 건수 버튼 존재확인 
     cy.get('.v-btn__content').filter(':visible').contains('전체 건수').should('be.visible');
     //표열 문구확인
@@ -185,7 +185,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     
@@ -205,13 +205,13 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
     // 데이터 로딩 대기: 실제 행(tr)에 '리눅스_배송관리'가 보일 때까지 대기
     // 이 단계에서 'No data available' 상태가 지나가기를 자동으로 기다립니다.
-    cy.get('tbody tr', { timeout: 10000 }).contains('리눅스_배송관리').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('리눅스_배송관리').should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -233,13 +233,13 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
     // 데이터 로딩 대기: 실제 행(tr)에 '윈도우_배송관리'가 보일 때까지 대기
     // 이 단계에서 'No data available' 상태가 지나가기를 자동으로 기다립니다.
-    cy.get('tbody tr', { timeout: 10000 }).contains('윈도우_배송관리').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('윈도우_배송관리').should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -280,11 +280,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
      //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).contains('UI1팀').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('UI1팀').should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -309,11 +309,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
      //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).contains('AI개발1팀').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('AI개발1팀').should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -339,11 +339,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
      //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).contains('전략기획팀').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('전략기획팀').should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -368,11 +368,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
      //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).contains('인프라지원팀').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('인프라지원팀').should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -402,11 +402,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
      //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).contains('테스터(tester)').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('테스터(tester)').should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -425,11 +425,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);
 
      //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).contains(/\(hojun\)/).should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains(/\(hojun\)/).should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -448,11 +448,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).contains('10.10.54.5').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('10.10.54.5').should('be.visible');
 
     // 3. [수정된 검증] 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -473,11 +473,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 'Depth_Test_20260807' 또는 '/cop/logcatch/btnExcessCheck.do' 둘 중 하나라도 보이면 통과
-    cy.get('tbody tr', { timeout: 10000 }).contains(/Depth_Test_20260807|\/cop\/logcatch\/btnExcessCheck\.do/).should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains(/Depth_Test_20260807|\/cop\/logcatch\/btnExcessCheck\.do/).should('be.visible');
 
     /// 해당 구조(.ellipsis.text-xs-center a)를 가진 요소를 찾아서
     cy.get('.ellipsis.text-xs-center a').should('be.visible').invoke('text') // 텍스트 값을 추출한 뒤
@@ -505,11 +505,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
      //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).contains('조회').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('조회').should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
@@ -534,12 +534,12 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').type('{esc}');
 
      //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
     // 첫 번째 행 정밀 검증
-    cy.get('tbody tr').filter(':visible').first().invoke('text').should('match', /No matching records found|일치하는 데이터가 없습니다|데이터가 없습니다/); // [2.9.9.0] 0건 문구 한글화
+    cy.get('tbody tr').filter(':visible').first().invoke('text').should('match', /No matching records found|일치하는 데이터가 없습니다|데이터가 없습니다|조회 결과가 존재하지 않습니다/); // [2.9.9.0] 0건 문구 한글화 · [2.9.10.0] 「조회 결과가 존재하지 않습니다」
     //---------------------------------------------------------------------------------------------------------------
 
     // 입력한 행위 유형 x버튼 클릭하여 초기화 
@@ -560,7 +560,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
@@ -585,12 +585,12 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
     // 첫 번째 행 정밀 검증
-    cy.get('tbody tr').filter(':visible').first().invoke('text').should('match', /No matching records found|일치하는 데이터가 없습니다|데이터가 없습니다/); // [2.9.9.0] 0건 문구 한글화
+    cy.get('tbody tr').filter(':visible').first().invoke('text').should('match', /No matching records found|일치하는 데이터가 없습니다|데이터가 없습니다|조회 결과가 존재하지 않습니다/); // [2.9.9.0] 0건 문구 한글화 · [2.9.10.0] 「조회 결과가 존재하지 않습니다」
     //-----------------------------------------------------------------------------------------------------------------------
 
     // 개인정보 유형 조회  - 휴대전화번호 -----------------------------------------------------------------------------------------
@@ -619,7 +619,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.wait(1000);
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
@@ -653,7 +653,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.wait(1000);
 
      //검색버튼 클릭
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
      cy.wait(1000);
 
      // 첫 번째 행 정밀 검증코드 
@@ -674,7 +674,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('body').type('{esc}');
 
      //검색버튼 클릭
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
      cy.wait(1000);
 
     /// [검증] 검색 결과 검증 - 첫 번째 행 정밀 검증
@@ -719,7 +719,7 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
      cy.wait(1000);
 
      //검색버튼 클릭
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
      cy.wait(1000);
 
     // [검증] 검색 결과 검증
@@ -822,13 +822,13 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
      cy.wait(1000);
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     //// [검증] 검색 결과 검증
     // 첫 번째 행 정밀 검증
     // 1. 데이터 로딩 대기 (가장 핵심적인 키워드로 대기)
-    cy.get('tbody tr', { timeout: 10000 }).contains('리눅스_VIP고객').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('리눅스_VIP고객').should('be.visible');
 
 
     // 첫 번째 행 내부의 모든 항목 정밀 검증

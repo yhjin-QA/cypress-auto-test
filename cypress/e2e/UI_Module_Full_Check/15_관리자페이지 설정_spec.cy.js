@@ -300,7 +300,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('input[aria-label="IP"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="검색 대상"]').filter(':visible').should('be.visible'); 
     //검색버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     //표열 문구확인
     cy.get('th').filter(':visible').contains('순번').should('be.visible');
     cy.get('th').filter(':visible').contains('발생 일시').should('be.visible');
@@ -469,7 +469,7 @@ describe('로그캐치 사이트 테스트', () => {
                 cy.get('.v-select').filter(':visible').should('have.length.at.least', x.search.length);
               }
             });
-            cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+            cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
           } else {
             // 추가(+) 버튼은 보이기만 확인 (누르지 않음)
             cy.get('.v-btn .material-icons').filter(':visible').filter((i, e) => _t(e) === 'add').should('have.length.greaterThan', 0);

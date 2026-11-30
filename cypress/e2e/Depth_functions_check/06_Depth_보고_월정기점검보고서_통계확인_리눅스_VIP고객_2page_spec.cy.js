@@ -132,7 +132,7 @@ describe('로그캐치 사이트 테스트', () => {
     // 이력 > 사용자 추척 서브메뉴 클릭 
     cy.log('--- 이력 > 사용자 추적 클릭 ---');
     // 설명: .v-list__tile__title 클래스 내의 '사용자 추적' 글자를 찾아 클릭
-    cy.contains('.v-list__tile__title', '사용자 추적').should('be.visible').click({ force: true });
+    cy.contains('.v-list__tile__title', '개인정보 이력').should('be.visible').click({ force: true }); // [2.9.10.0 !1589] 「사용자 추적」 → 「개인정보 이력 > 주체정보 추적」 (누르면 주체정보 추적이 열림)
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
@@ -156,7 +156,7 @@ describe('로그캐치 사이트 테스트', () => {
      //cy.get('.v-chip__content').filter(':visible').contains('like').should('be.visible');
     
     //검색 버튼 존재 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 전체 건수 버튼 존재확인 
     cy.get('.v-btn__content').filter(':visible').contains('전체 건수').should('be.visible');
     //표열 문구확인
@@ -213,7 +213,7 @@ describe('로그캐치 사이트 테스트', () => {
       cy.get('input[aria-label="사용자 상태"]').filter(':visible').should('be.visible');
 
     //검색 버튼 존재확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 전체 건수 버튼 존재확인 
     cy.get('.v-btn__content').filter(':visible').contains('전체 건수').should('be.visible');
     //토글 문구 확인
@@ -311,7 +311,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);   
 
     // 검색버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(3000); 
 
 
@@ -342,7 +342,7 @@ describe('로그캐치 사이트 테스트', () => {
     });
 
     // 검색버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     // 접속이력 전체건수 조회
@@ -416,9 +416,9 @@ cy.contains('div:visible', '전체:', { timeout: 30000 }).invoke('text')
   //   cy.log('--- 화면 검증 시작 ---');
 
   //   // 설명: 'v-btn__content' 안에 '검색'이라는 글자가 있고, 눈에 보이는지 확인
-  //   cy.contains('.v-btn__content', '검색').should('exist');
+  //   cy.contains('.v-btn__content:not(:contains("초기화"))', '검색').should('exist');
   //   //검색 버튼 확인
-  //   cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+  //   cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
   // // 업무 시스템 별 개인정보 사용현황 클릭하여 상세페이지로 이동-------------------------------------------
   //  // 리눅스_배송관리 클릭하기
@@ -505,7 +505,7 @@ cy.contains('div:visible', '전체:', { timeout: 30000 }).invoke('text')
     cy.get('body').type('{esc}');
 
     // 검색버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(3000); 
 
    

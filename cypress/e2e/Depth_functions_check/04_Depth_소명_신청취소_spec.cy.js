@@ -25,7 +25,7 @@ const stamp = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
 const go = (key) => { cy.visit(URLS[key]); cy.wait(3500); };
-const search = () => { cy.contains('.v-btn__content, button', '검색').click({ force: true }); cy.wait(2500); };
+const search = () => { cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true }); cy.wait(2500); };
 const yearAlerts = () => { go('submit'); cy.contains('button.sev-filter-btn', /^\s*1년\s*$/).click({ force: true }); cy.wait(3000); };
 const alertCount = () => cy.get('.v-toolbar__title, .c-headline').filter(':visible').contains('경보').invoke('text')
   .then((t) => parseInt((t.match(/(\d+)\s*건/) || [])[1] || '0', 10));

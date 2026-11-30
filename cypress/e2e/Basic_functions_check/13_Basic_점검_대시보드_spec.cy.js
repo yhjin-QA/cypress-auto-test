@@ -128,9 +128,9 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('--- 화면 검증 시작 ---');
 
     // 설명: 'v-btn__content' 안에 '검색'이라는 글자가 있고, 눈에 보이는지 확인
-    cy.contains('.v-btn__content', '검색').should('exist');
+    cy.contains('.v-btn__content:not(:contains("초기화"))', '검색').should('exist');
     //검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 달력 아이콘 확인
     cy.get('.material-icons').filter(':visible').contains('event').should('be.visible');
     //자동갱신안함 문구확인
@@ -172,7 +172,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('✅ 시작 날짜 지정 성공');
 
      // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
     //-------------------------------------------------------------------------------------
 
@@ -189,7 +189,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('✅ 오늘 지정 성공');
 
      // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
     //-------------------------------------------------------------------------------------
 
@@ -206,7 +206,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('✅ 어제 지정 성공');
 
      // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
     //-------------------------------------------------------------------------------------
 
@@ -223,7 +223,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('✅ 이번 주 지정 성공');
 
      // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
     //-------------------------------------------------------------------------------------
 
@@ -240,7 +240,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('✅ 지난 주 지정 성공');
 
      // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
     //-------------------------------------------------------------------------------------
 
@@ -257,7 +257,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('✅ 최근 7일 지정 성공');
 
      // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
     //-------------------------------------------------------------------------------------
 
@@ -274,7 +274,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('✅ 최근 14일 지정 성공');
 
      // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
     //-------------------------------------------------------------------------------------
 
@@ -292,7 +292,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.log('✅ 최근 30일 지정 성공');
 
      // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
     //-------------------------------------------------------------------------------------
 

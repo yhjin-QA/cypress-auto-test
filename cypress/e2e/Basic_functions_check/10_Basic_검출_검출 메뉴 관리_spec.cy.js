@@ -140,7 +140,7 @@ describe('로그캐치 사이트 테스트', () => {
        //3.0.3.0_R34785 에서 파일선택 버튼식으로 변경 
        cy.get('.v-btn__content').filter(':visible').contains('파일 선택').should('be.visible');
        cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
-       cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
        // 표 컬럼 확인
        cy.get('th').filter(':visible').contains('발견 일시').should('be.visible');
        cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
@@ -179,7 +179,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(1000);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(1000);
        
 
@@ -211,7 +211,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(1000);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(1000);
        
 
@@ -314,7 +314,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.get('input[aria-label="URI 주소"]').filter(':visible').should('be.visible');
        cy.get('.v-label').filter(':visible').contains('등록된 URI').should('be.visible');
        // 버튼 확인 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
        // 표 컬럼 확인
        cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
        cy.get('th').filter(':visible').contains('HTTP Method').should('be.visible');
@@ -357,7 +357,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(1000);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(1000);
 
        // 미등록 URI 관리 검색값 결과 검증코드  
@@ -391,7 +391,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(1000);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(1000);
 
        // 등록된 URI 검색결과가 없는경우
@@ -434,7 +434,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(1000);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(1000);
 
        // 미등록 URI 관리  검색값 결과 검증코드  
@@ -497,7 +497,8 @@ describe('로그캐치 사이트 테스트', () => {
     cy.contains('.v-btn__content', '메뉴 관리').click({ force: true });
     cy.wait(4000);
 
-    const footSel = () => cy.get('.v-datatable__actions').filter(':visible').first().find('.v-select__slot').first();
+    // [2.9.10.0 !1492] 쪽 크기 칸 : 옛 .v-datatable__actions → 새 .list-pager-size
+    const footSel = () => cy.get('.v-datatable__actions, .list-pager').filter(':visible').first().find('.v-select__slot').first();
     const pageSize = () => footSel().then(($s) => tx($s[0]).replace(/arrow_drop_down/g, '').trim());
     const rows = () => cy.get('table tbody tr').filter((i, e) => Cypress.$(e).is(':visible') && !e.closest('.v-dialog'));
     const toggle = () => cy.contains('label', '메뉴 등록 필요').closest('.v-input').find('input[type="checkbox"]');
@@ -522,7 +523,7 @@ describe('로그캐치 사이트 테스트', () => {
     pageSize().should('eq', '100');
     rows().its('length').should('be.gt', 25).and('be.lte', 100);
     lastReq('false');
-    cy.get('.v-datatable__actions__pagination').filter(':visible').first().invoke('text').should('match', /^\s*1-100 of/);
+    cy.get('.v-datatable__actions__pagination, .list-pager-info').filter(':visible').first().invoke('text').should('match', /^\s*1-100 (of|\/)/); // [2.9.10.0] 「1-100 / N」
 
     // 3. 토글 다시 ON → 그대로 100
     toggle().check({ force: true });

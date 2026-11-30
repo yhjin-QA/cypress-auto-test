@@ -134,7 +134,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('span[title="정책 유형 선택 (ALL)"]').should('be.visible');
     cy.get('input[aria-label="플랜 이름"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      //체크박스
      cy.contains('label', '삭제/완료된 플랜 보기').parent().find('.v-input--selection-controls__input').should('be.visible');
      cy.get('.v-label').filter(':visible').contains('삭제/완료된 플랜 보기').should('be.visible');

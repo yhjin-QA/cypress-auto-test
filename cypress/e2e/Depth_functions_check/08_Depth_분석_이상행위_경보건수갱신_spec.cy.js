@@ -52,7 +52,7 @@ describe('08_Depth_분석_이상행위_경보건수갱신', () => {
     // ---------- 1. 현재 건수 (user014) ----------
     A.login(USER_ID, Cypress.env('LC_USER014_PW'));
     cy.visit('/logcatch/approval/document/my-submissions'); cy.wait(3500);
-    cy.contains('.v-btn__content, button', '검색').click({ force: true }); cy.wait(2500);
+    cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true }); cy.wait(2500);
     cy.get('body').then(($b) => {
       const pending = $b.find('tr.ag-row:visible').filter((i, e) => e.innerText.includes(POLICY) && e.innerText.includes(`발생 ${today()}`)
         && Cypress.$(e).find('.ag-status').text().trim() === '신청').length;
@@ -91,7 +91,7 @@ describe('08_Depth_분석_이상행위_경보건수갱신', () => {
     A.goAnomaly('사용자 이상행위 결과');
     cy.contains('button.sev-filter-btn', /^\s*1년\s*$/).click({ force: true });
     cy.get('input[placeholder="메시지 + 정책명 검색"]').clear({ force: true }).type(POLICY, { force: true });
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(3000);
     A.dumpScreen('D08C_3_결과');
     // [적용 대상] 이 정책 경보 묶음을 펼쳐 경보 줄의 사용자 확인

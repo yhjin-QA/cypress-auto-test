@@ -97,7 +97,7 @@ describe('04_Depth_소명_이상행위경보_반려', () => {
     cy.contains('button.sev-filter-btn', /^\s*1년\s*$/).click({ force: true });
     const waitAlert = (left) => {
       cy.get('input[placeholder="메시지 + 정책명 검색"]').clear({ force: true }).type(POLICY, { force: true });
-      cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
       cy.wait(3000);
       cy.get('.v-toolbar__title').filter(':visible').contains('경보').invoke('text').then((t) => {
         const n = parseInt((t.match(/(\d+)건/) || [])[1] || '0', 10);
@@ -215,7 +215,7 @@ describe('04_Depth_소명_이상행위경보_반려', () => {
 
       // 신청 결재함에 방금 신청한 문서가 있는지
       go('mySubmissions');
-      cy.contains('.v-btn__content, button', '검색').click({ force: true });
+      cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true });
       cy.wait(2500);
       A.dumpScreen('D04_5d_신청결재함');
       docRow().should('contain', POLICY).find('.ag-status').should('have.text', '신청');
@@ -238,7 +238,7 @@ describe('04_Depth_소명_이상행위경보_반려', () => {
       });
     };
     go('mySubmissions');
-    cy.contains('.v-btn__content, button', '검색').click({ force: true });
+    cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true });
     cy.wait(2500);
     cy.get('body').then(($b) => {
       const $wait = $b.find('table tbody tr:visible').filter((i, e) => e.innerText.includes(POLICY) && Cypress.$(e).find('.ag-status').text().trim() === '신청');
@@ -256,7 +256,7 @@ describe('04_Depth_소명_이상행위경보_반려', () => {
     // ---------- 6. 반려 (부서장 user001) ----------
     A.login(HEAD_ID, Cypress.env('LC_HEAD001_PW'));
     go('pending');
-    cy.contains('.v-btn__content, button', '검색').click({ force: true });
+    cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true });
     cy.wait(2500);
     A.dumpScreen('D04_6a_담당결재');
     docRow().find('.ag-status').should('have.text', '신청');
@@ -317,14 +317,14 @@ describe('04_Depth_소명_이상행위경보_반려', () => {
 
     // 결재 완료 확인 : 모든 결재에서 방금 신청한 문서의 결재 상태
     cy.visit('/logcatch/approval/document/overview'); cy.wait(3500);
-    cy.contains('.v-btn__content, button', '검색').click({ force: true });
+    cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true });
     cy.wait(2500);
     A.dumpScreen('D04R_6e_모든결재');
     docRow().find('.ag-status').should('have.text', '반려');
     // 결재 완료 문서는 결재자의 「참조 결재」에서도 조회됨 (2.9.7 — 담당 결재 처리 후 참조 결재·모든 결재로 이동)
     cy.get('.v-btn__content').filter(':visible').contains(/^\s*참조 결재\s*$/).click({ force: true });
     cy.wait(3000);
-    cy.contains('.v-btn__content, button', '검색').click({ force: true });
+    cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true });
     cy.wait(2500);
     A.dumpScreen('D04R_6f_참조결재');
     docRow().find('.ag-status').should('have.text', '반려');

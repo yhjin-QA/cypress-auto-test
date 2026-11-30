@@ -37,13 +37,13 @@ const goScreen = () => {
   cy.wait(2500);
   cy.contains('button.side-menu', '관리').click({ force: true });
   cy.wait(1000);
-  cy.contains('.v-list__tile__title', '메니저 메뉴 코드 관리').click({ force: true });
+  cy.contains('.v-list__tile__title', /^\s*[메매]니저 메뉴 코드 관리\s*$/).click({ force: true });
   cy.wait(4500);
   cy.contains('.c-headline', '소속', { timeout: 15000 }).should('exist');
 };
 const search = () => {
   cy.get('input[aria-label="이름"]').filter(':visible').first().clear({ force: true }).type(NAME, { force: true });
-  cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+  cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
   cy.wait(3000);
 };
 const myRows = ($b) => $b.find('table tbody tr').filter((i, e) => vis(e) && !e.closest('.v-dialog'))
@@ -146,8 +146,9 @@ const restore = (tag) => {
     LABELS.filter((lb) => lb !== '개인정보 열람 권한').forEach((lb) => expect([...o[lb]].sort(), `되돌린 뒤 ${lb} = 처음 값`).to.deep.eq([...state.처음[lb]].sort()));
     if (JSON.stringify(o['개인정보 열람 권한']) !== JSON.stringify(state.처음['개인정보 열람 권한'])) {
       note('관찰_권한되돌림', { 처음: state.처음['개인정보 열람 권한'], 지금: o['개인정보 열람 권한'] });
-      cy.log(`⚠️ [Mantis 0039239] 개인정보 열람 권한을 처음 값(${state.처음['개인정보 열람 권한'].join(',') || '빈 값'})으로 되돌리지 못함 — 지금 ${o['개인정보 열람 권한'].join(',')}`);
     }
+    // [2.9.10.0 !1594-8 · Mantis 0039239 해결 — 「미지정」 저장 가능] 기록만 → 판정 : 개인정보 열람 권한도 처음 값으로 되돌아옴
+    expect(o['개인정보 열람 권한'], `되돌린 뒤 개인정보 열람 권한 = 처음 값(${(state.처음['개인정보 열람 권한'] || []).join(',') || '빈 값'}) (Mantis 0039239)`).to.deep.eq(state.처음['개인정보 열람 권한']);
   });
   A.activeDialog().find('button, .v-btn').filter((i, e) => t(e) === '취소').first().click({ force: true });
   cy.wait(1000);
@@ -188,7 +189,9 @@ describe('14_Depth_관리자페이지 관리_메니저메뉴코드관리', () =>
     LABELS.forEach((lb) => A.activeDialog().find(`input[aria-label="${lb}"]`).should('exist'));
     A.activeDialog().then(($d) => {
       const raw = $d.find('input').toArray().map((e) => e.getAttribute('aria-label')).filter((x) => /^[a-z][A-Za-z]+$/.test(x || ''));
-      if (raw.length) { note('관찰_영문키칸이름', raw); cy.log(`⚠️ [관찰 Mantis 0039239] 편집 창 칸 이름이 영문 키 그대로 : ${raw.join(', ')}`); }
+      if (raw.length) note('관찰_영문키칸이름', raw);
+      // [2.9.10.0 !1594-8 · Mantis 0039239 해결] 기록만 → 판정 : 편집 창 칸 이름이 영문 키(userName · employeeNumber · userGroupName)가 아님
+      expect(raw, '편집 창 칸 이름에 영문 키가 없음 (Mantis 0039239)').to.deep.eq([]);
     });
     chosenAll().then((o) => { state.처음 = o; note('2_처음값', o); });
 
@@ -217,8 +220,10 @@ describe('14_Depth_관리자페이지 관리_메니저메뉴코드관리', () =>
       expect(rs.length, `저장 뒤 ${ID} 행`).to.be.greaterThan(0);
       const all = txt.join(' / ');
       LABELS.forEach((lb) => expect(all, `저장 뒤 목록에 ${lb} 「${SET[lb]}」`).to.include(SET[lb]));
-      if (/notFound/.test(all)) cy.log('⚠️ [관찰 Mantis 0039239] 목록 조회가능 그룹에 notFound 표시');
-      if (/\[\s*"/.test(all)) { note('관찰_목록배열표시', all); cy.log('⚠️ [관찰 Mantis 0039239] 목록 조회가능 업무시스템 · 그룹이 [ "…" ] 배열 글자 그대로 표시'); }
+      if (/\[\s*"/.test(all)) note('관찰_목록배열표시', all);
+      // [2.9.10.0 !1594-8 · Mantis 0039239 해결] 기록만 → 판정 : 목록에 notFound · [ "…" ] 배열 글자가 보이지 않음
+      expect(all, '목록 조회가능 업무시스템 · 그룹에 notFound 없음 (Mantis 0039239)').to.not.match(/notFound/);
+      expect(all, '목록 조회가능 업무시스템 · 그룹이 [ "…" ] 배열 글자가 아님 (Mantis 0039239)').to.not.match(/\[\s*"/);
     });
     openEdit();
     chosenAll().then((o) => {

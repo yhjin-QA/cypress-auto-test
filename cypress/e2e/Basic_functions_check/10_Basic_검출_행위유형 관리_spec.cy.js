@@ -54,7 +54,9 @@ const readList = ($b) => {
   const root = $b.find('.v-content__wrap').last()[0] || $b[0];
   const tb = [...root.querySelectorAll('table.v-datatable')].filter(shown)[0];
   const tr = tb && tb.querySelector('thead tr');
-  const pg = t(root).match(/(\d+)\s*-\s*(\d+)\s*of\s*(\d+)/);
+  // [2.9.10.0 !1492] 쪽 표시 : 옛 「1-10 of N」 · 새 페이저 「1-10 / N」 · 「0 / 0」
+  const pgEl = root.querySelector('.v-datatable__actions__pagination, .list-pager-info');
+  const pg = pgEl ? t(pgEl).match(/()()(?:of|\/)\s*(\d+)\s*$/) : null;
   return {
     head: tr ? [...tr.querySelectorAll('th')].map((th) => t(th).replace(/arrow_(upward|downward)/g, '').trim()) : [],
     rows: tb ? [...tb.querySelectorAll('tbody tr')].filter((r) => r.querySelectorAll('td').length > 1).map((r) => [...r.querySelectorAll('td')].map(t)) : [],

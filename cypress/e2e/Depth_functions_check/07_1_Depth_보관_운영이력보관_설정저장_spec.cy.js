@@ -127,10 +127,12 @@ const rejectCheck = (k, sel, val) => {
       note(`D07W_거부_${k}`, r);
       const ok = r.상태 >= 200 && r.상태 < 300 && r.응답 && String(r.응답.code) === '200';
       // [관찰 0039026] 압축 일자 > 보관일자 가 저장됨 (2026-11-16) — 해결 전까지 실패 대신 기록 후 원복. 해결되면 아래 expect 를 실패 조건으로 되돌림
+      // [2.9.10.0 !1567 · Mantis 0039026 해결] 기록만 → 판정 : 저장되면 처음 값으로 원복한 뒤 실패
       if (ok) {
-        note(`D07W_관찰_0039026_${k}`, '압축 일자 > 보관일자 저장됨 (운영가이드 7.3 거부 조건 미적용) — 원복');
-        cy.log(`⚠️ [관찰 0039026] ${k} : 서버가 저장함 → 처음 값으로 원복`);
+        note(`D07W_관찰_0039026_${k}`, '압축 일자 > 보관일자 저장됨 (운영가이드 7.3 거부 조건 미적용) — 원복 후 실패');
+        cy.log(`❌ [0039026 재발] ${k} : 서버가 저장함 → 처음 값으로 원복`);
         restore();
+        cy.then(() => expect(ok, `${k} — 서버가 저장을 거부해야 함 (운영가이드 7.3 · Mantis 0039026 재발 — 저장돼서 원복함)`).to.eq(false));
         return;
       }
       expect(ok, `${k} — 서버가 저장을 거부해야 함 (운영가이드 7.3)`).to.eq(false);
@@ -196,7 +198,8 @@ describe('07_1_Depth_보관_운영이력보관_설정저장', () => {
       // 2026-11-16 확인 : 이벤트 「변경」 · 분류 「백업/복원」 · 대상 「[WorkHistoryBackup] : work-history-backup」 · 설명 「[WorkHistoryBackup] : Modify」 · 결과 「성공」
       const hit = fresh.find((r) => r.includes('변경') && r.includes('백업/복원') && r.some((c) => c.includes('[WorkHistoryBackup] : Modify')));
       expect(hit, '운영 이력 새 행 = 변경 · 백업/복원 · [WorkHistoryBackup] : Modify').to.exist;
-      expect(hit[2], '발생자').to.eq('Admin(admin)');
+      // [2.9.10.0] admin 표시 이름이 인사연동 뒤 바뀜 (Mantis 0039321 · 12-01 .21 은 「admin(admin)」) → 계정 (admin) 만 확인
+      expect(hit[2], '발생자 (계정 admin)').to.match(/\(admin\)\s*$/);
       expect(hit[hit.length - 1], '결과').to.eq('성공');
     }));
     A.dumpScreen('D07W_2_운영이력');

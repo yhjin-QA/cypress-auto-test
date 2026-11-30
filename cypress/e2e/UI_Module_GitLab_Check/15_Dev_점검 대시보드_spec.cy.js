@@ -116,7 +116,7 @@ cy.log('--- 화면 검증 시작 ---');
 
 // 검색 조건 헤더 + 검색 버튼 (숨겨진 중복 요소 방지 → :visible)
 cy.get('.c-headline').filter(':visible').contains('검색 조건').should('be.visible');
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 기간 입력칸: 달력 아이콘(event)이 있는 v-input만 수집
 // ※ 2.9.5.0부터 aria-label="기간" 이 빈 값으로 바뀌어 아이콘 기준으로 찾음

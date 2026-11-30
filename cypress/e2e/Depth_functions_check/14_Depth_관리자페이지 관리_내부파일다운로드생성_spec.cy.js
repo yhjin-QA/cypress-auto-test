@@ -290,7 +290,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     //v2.9.4.0 상태 -> 조건 문구 변경 
     cy.get('input[aria-label="조건"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 표 열 문구 확인 
     cy.get('th').filter(':visible').contains('파일 다운로드 그룹').should('be.visible');
     cy.get('th').filter(':visible').contains('제목').should('be.visible');
@@ -341,7 +341,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
      cy.get('body').type('{esc}');    
 
      // 검색버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
      cy.wait(500);
      // 검색결과 검증코드
      cy.contains('tbody tr', '개인정보접속 종합 보고서')

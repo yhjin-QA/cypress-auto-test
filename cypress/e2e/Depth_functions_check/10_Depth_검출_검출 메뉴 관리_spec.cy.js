@@ -139,7 +139,7 @@ describe('로그캐치 사이트 테스트', () => {
        //3.0.3.0_R34785 에서 파일선택 버튼식으로 변경 
        cy.get('.v-btn__content').filter(':visible').contains('파일 선택').should('be.visible');
        cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
-       cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
        // 표 컬럼 확인
        cy.get('th').filter(':visible').contains('발견 일시').should('be.visible');
        cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
@@ -178,7 +178,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(500);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(500);
        
 
@@ -208,7 +208,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(500);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(500);
        
 
@@ -333,7 +333,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.get('input[aria-label="URI 주소"]').filter(':visible').should('be.visible');
        cy.get('.v-label').filter(':visible').contains('등록된 URI').should('be.visible');
        // 버튼 확인 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
        // 표 컬럼 확인
        cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
        cy.get('th').filter(':visible').contains('HTTP Method').should('be.visible');
@@ -378,7 +378,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(500);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(500);
 
        // 미등록 URI 관리 검색값 결과 검증코드  
@@ -412,7 +412,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(500);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(500);
 
        // 등록된 URI 검색결과가 없는경우
@@ -455,7 +455,7 @@ describe('로그캐치 사이트 테스트', () => {
        cy.wait(500);
 
        // 검색 버튼 클릭 
-       cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
        cy.wait(500);
 
        // 미등록 URI 관리  검색값 결과 검증코드  

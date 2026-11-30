@@ -69,7 +69,7 @@ const go = () => {
 const readList = ($b) => {
   const root = $b.find('.v-content__wrap').last()[0] || $b[0];
   const tb = [...root.querySelectorAll('table.v-datatable')].filter(shown)[0];
-  const pg = t(root).match(/(\d+)\s*-\s*(\d+)\s*of\s*(\d+)/);
+  const pg = t(root).match(/(\d+)\s*-\s*(\d+)\s*(?:of|\/)\s*(\d+)/);
   const rows = tb ? [...tb.querySelectorAll('tbody tr')].filter((r) => r.querySelectorAll('td').length > 1).map((r) => [...r.querySelectorAll('td')].map(t)) : [];
   return { rows, total: pg ? Number(pg[3]) : rows.length };
 };
@@ -379,6 +379,8 @@ describe('10_Depth_검출_행위유형 관리', () => {
         searchUri(URI).then((s) => {
           note('D10A_관찰_중복등록', { Mantis: '0039012', 고정URI정책수: ours(s).length, 정책ID: ours(s).map((r) => r[0]) });
           ours(s).filter((r) => r[0] !== String(id)).forEach((r) => deleteRow(Number(r[0]), how, `D10A_중복정리_${r[0]}`));
+          // [2.9.10.0 !1566 · Mantis 0039012 해결] 기록만 → 판정 : 같은 업무시스템 + URI 는 다시 저장되지 않아 정책 1건 그대로 (생겼으면 위에서 지운 뒤 실패)
+          cy.then(() => expect(ours(s).length, `같은 업무시스템 · URI 중복 저장 차단 — 고정 URI 정책 수 (Mantis 0039012)`).to.eq(1));
         });
       });
     });

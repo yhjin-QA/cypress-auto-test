@@ -42,7 +42,7 @@ const tab = (label) => {
 };
 
 // 「1-25 of N」 에서 N
-const totalOf = ($b) => Number((t($b.find('.v-content__wrap').last()[0]).match(/\d+\s*-\s*\d+\s*of\s*(\d+)/) || [])[1] || 0);
+const totalOf = ($b) => Number((t($b.find('.v-content__wrap').last()[0]).match(/\d+\s*-\s*\d+\s*(?:of|\/)\s*(\d+)/) || [])[1] || 0);
 const STATUS = 'input[aria-label="DB 무결성 점검 상태"]';
 const filterStatus = (label) => {
   cy.get(STATUS).filter(':visible').closest('.v-input').then(($v) => {
@@ -130,13 +130,10 @@ describe('07_2_Depth_보관_접속기록무결성_점검확인', () => {
       note('D07I_필터건수', cnt);
       expect(cnt.전체, '위변조 검사 이력 전체 건수').to.be.greaterThan(0);
       expect(cnt.오류행상태.filter((x) => x !== '무결성 오류'), '「오류」 필터 결과는 모두 무결성 오류').to.deep.eq([]);
-      if (cnt.오류 > 0 && cnt.정상 === cnt.전체) {
-        note('D07I_관찰_0039029', `「정상」 필터 ${cnt.정상}건 = 전체 ${cnt.전체}건 (오류 ${cnt.오류}건 포함) — 해결되면 아래 확인으로 통과`);
-        cy.log('⚠️ [관찰 0039029] 「정상」 필터가 걸러지지 않음');
-      } else {
-        expect(cnt.정상 + cnt.오류, '정상 + 오류 = 전체').to.eq(cnt.전체);
-        expect(cnt.정상행상태.filter((x) => x !== '정상'), '「정상」 필터 결과는 모두 정상').to.deep.eq([]);
-      }
+      // [2.9.10.0 !1568 · Mantis 0039029 해결] 기록만 → 판정 : 「정상」 필터는 정상만 · 정상 + 오류 = 전체
+      if (cnt.오류 > 0 && cnt.정상 === cnt.전체) note('D07I_관찰_0039029', `「정상」 필터 ${cnt.정상}건 = 전체 ${cnt.전체}건 (오류 ${cnt.오류}건 포함) — 0039029 재발`);
+      expect(cnt.정상 + cnt.오류, '정상 + 오류 = 전체 (Mantis 0039029)').to.eq(cnt.전체);
+      expect(cnt.정상행상태.filter((x) => x !== '정상'), '「정상」 필터 결과는 모두 정상 (Mantis 0039029)').to.deep.eq([]);
     });
     filterStatus(null);
 
@@ -152,10 +149,16 @@ describe('07_2_Depth_보관_접속기록무결성_점검확인', () => {
       note('D07I_기준값비교', { 접속기록DB: { 날짜수: db.length, 불일치: dbBad }, 원장: { 날짜수: ledger.length, 불일치: ledgerBad.length, 날짜: ledgerBad.slice(0, 10) } });
       expect(db.length, '최근 30일 접속기록 DB 파티션 기준값').to.be.greaterThan(0);
       expect(dbBad, '접속기록 DB 파티션(type 2) 기준값 = 최근 점검값 (실제 위변조 없음)').to.deep.eq([]);
-      if (ledgerBad.length) {
-        note('D07I_관찰_0039030', `원장 폴더(type 1) 체크섬 불일치 ${ledgerBad.length}개 날짜 — 정기 백업 원장 압축 뒤 「무결성 오류」 (해결되면 0 이어야 함)`);
-        cy.log(`⚠️ [관찰 0039030] 원장 폴더 불일치 ${ledgerBad.length}개 날짜`);
+      // [2.9.10.0 !1545 · Mantis 0039030 해결] 릴리즈 노트 : 압축할 때 기준을 새로 갱신 · 「기존 오류 이력은 변경하지 않음」
+      //   → .21 업데이트일(2026-11-30) 이후 날짜의 원장 불일치만 판정, 그 전 날짜는 기록만 (압축 주기가 지나야 새 날짜가 판정 대상이 됨)
+      const FIXED_FROM = '20261130';
+      const ledgerNew = ledgerBad.filter((d) => String(d) >= FIXED_FROM);
+      const ledgerOld = ledgerBad.filter((d) => String(d) < FIXED_FROM);
+      if (ledgerOld.length) {
+        note('D07I_관찰_0039030', `원장 폴더(type 1) 체크섬 불일치 ${ledgerOld.length}개 날짜 — ${FIXED_FROM} 이전 기록 (!1545 : 기존 오류 이력은 그대로)`);
+        cy.log(`ℹ️ [0039030] ${FIXED_FROM} 이전 원장 불일치 ${ledgerOld.length}개 날짜 — 업데이트 전 기록이라 판정 제외`);
       }
+      expect(ledgerNew, `원장 폴더(type 1) ${FIXED_FROM} 이후 날짜 기준값 = 최근 점검값 (Mantis 0039030 재발 여부)`).to.deep.eq([]);
     });
 
     tab('파일 위변조 검사 이력 조회');

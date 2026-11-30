@@ -31,7 +31,7 @@ const go = (key) => {
   cy.visit(URLS[key]); cy.wait(3500);
   cy.url().should('include', URLS[key].split('/').pop()); // 권한 없는 화면으로 튕기지 않았는지
 };
-const search = () => { cy.contains('.v-btn__content, button', '검색').click({ force: true }); cy.wait(2500); };
+const search = () => { cy.contains('.v-btn__content:not(:contains("초기화")), button:not(:contains("초기화"))', '검색').click({ force: true }); cy.wait(2500); };
 // Cypress 는 .then 에서 돌려준 DOM 요소 배열을 jQuery 로 바꿔 버림(forEach 없음) → 객체로 감싸서 돌려줌
 const docRows = () => cy.get('body').then(($b) => ({ rows: $b.find('tr.ag-row:visible').toArray() }));
 const rowsOf = (key) => { go(key); search(); return docRows(); };

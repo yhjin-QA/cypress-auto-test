@@ -353,7 +353,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('.v-btn__content').filter(':visible').contains('들여오기').should('be.visible');
     cy.get('.v-btn__content').filter(':visible').contains('파일 선택').should('be.visible');
     cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
     cy.get('th').filter(':visible').contains('발견 일시').should('be.visible');
     cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
@@ -374,7 +374,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('input[aria-label="HTTP Method"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="URI 주소"]').filter(':visible').should('be.visible');
     cy.get('.v-label').filter(':visible').contains('등록된 URI').should('be.visible');
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
     cy.get('th').filter(':visible').contains('HTTP Method').should('be.visible');
     cy.get('th').filter(':visible').contains('수집된 URI').should('be.visible');
@@ -601,7 +601,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('input[aria-label="개인정보 유형 명"]').should('be.visible');
     cy.contains('label.v-label', '정보주체만 조회').should('be.visible');
     cy.contains('label.v-label', '삭제된 유형 포함').should('be.visible');
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
     // 표 데이터 테이블 헤더(컬럼명) 검증
     cy.log('✔️ 데이터 테이블 컬럼명 검증');
@@ -748,7 +748,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('th').filter(':visible').contains('행위 유형').should('be.visible');
 
     cy.get('.v-btn__content').filter(':visible').contains('추가').should('be.visible');
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
     cy.log('✅ 검출 - 행위유형 관리 - 정책 관리 UI 검증완료');
 

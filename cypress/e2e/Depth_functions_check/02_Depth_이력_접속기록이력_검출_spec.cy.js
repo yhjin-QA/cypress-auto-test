@@ -46,12 +46,16 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     //   - 화면 기본 기간은 「지금 - 1시간 ~ 오늘 23:59」 → 11-24 18시대 GitHub 실행에서 방금 만든 검출 1건만 범위에 들어와, 5분 안에 반영되지 않아 실패
     //   → searchDate 가 오늘인 조회는 시작 일시를 「오늘 00:00:00」으로 바꿔 보냄 (오늘 이미 생긴 검출도 찾음) · 다시 검색은 기존대로 30초 간격 최대 10회(약 5분)
     //   이전 파일 : cypress/probe/bak/02_Depth_이력_접속기록이력_검출_spec.bak_20261125a
-    const D02D = { 시작: new Date().toISOString(), 바꾼요청: 0 };
+    // [2.9.10.0 !1661 · Mantis 0039111 해결] 요청 날짜를 오늘로 바꿔 보내던 우회를 끔 (true 로 바꾸면 우회 다시 켜짐)
+    //   화면이 보낸 searchDate · startDate · endDate 는 D02D.보낸요청 에 그대로 기록 → 한 달 기간에서 검출이 안 나오면 실패 = 0039111 재발 의심
+    const WORKAROUND_0039111 = false;
+    const D02D = { 시작: new Date().toISOString(), 바꾼요청: 0, 우회: WORKAROUND_0039111 };
     cy.intercept('POST', /\/pams\/statistics\/log-doubt/, (req) => {
       const b = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      if (b) D02D.보낸요청 = { searchDate: b.searchDate, startDate: b.startDate, endDate: b.endDate };
       // [11-25 d] 한 달 기간으로 바꾸면 화면이 searchDate 를 시작일(한 달 전)로 보냄 → 시작일만 0시로 바꾸면 「한 달 전 하루」만 조회돼 0건
       //   → searchDate 를 오늘(KST)로 고정하고 기간도 「오늘 00:00:00 ~ 23:59:59」로 맞춤 (probe_299q 기본값 조회 = 오늘 3건 조회됨)
-      if (b && b.searchDate) {
+      if (WORKAROUND_0039111 && b && b.searchDate) {
         const k = new Date(Date.now() + 9 * 3600e3);
         const today = `${k.getUTCFullYear()}-${String(k.getUTCMonth() + 1).padStart(2, '0')}-${String(k.getUTCDate()).padStart(2, '0')}`;
         if (b.searchDate !== today || String(b.startDate || '') !== `${today} 00:00:00`) {
@@ -166,7 +170,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     // 이력 > 사용자 추척 서브메뉴 클릭 
     cy.log('--- 이력 > 사용자 추적 클릭 ---');
     // 설명: .v-list__tile__title 클래스 내의 '사용자 추적' 글자를 찾아 클릭
-    cy.contains('.v-list__tile__title', '사용자 추적').should('be.visible').click({ force: true });
+    cy.contains('.v-list__tile__title', '개인정보 이력').should('be.visible').click({ force: true }); // [2.9.10.0 !1589] 「사용자 추적」 → 「개인정보 이력 > 주체정보 추적」 (누르면 주체정보 추적이 열림)
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
@@ -190,7 +194,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     
     
     //검색 버튼 존재 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 전체 건수 버튼 존재확인 
     cy.get('.v-btn__content').filter(':visible').contains('전체 건수').should('be.visible');
     //표열 문구확인
@@ -257,7 +261,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
      //cy.get('input[aria-label="개인정보 건수"]').parents('.v-input').find('.v-chip__content').contains('≥').should('be.visible');
      
     //검색버튼 존재확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     
     //표열 문구확인
     cy.get('th').filter(':visible').contains('접속 일시').should('be.visible');
@@ -407,7 +411,7 @@ cy.log(`✅ 시작 날짜 ${targetStr} 지정 성공`);
 
 
     //검색버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     
@@ -446,8 +450,47 @@ const pickStartToday = () => {
     cy.log('📅 [0039111 대응] 시작일을 오늘로 변경');
 };
 // [2026-11-25] 한 달 기간 검색 → 시작일 오늘 전환(pickStartToday) 우회는 쓰지 않음 : 검색 요청의 시작 일시를 위 intercept 가 오늘 00:00 으로 바꿈
+// [2.9.10.0 !1661 · Mantis 0039111] 검출 탭은 기간 검색 뒤 표 위 「하루 단위 날짜 선택 목록」으로 그날 결과를 봄 (11-30 .21 확인)
+//   수정 내용 = 이 날짜 목록을 다시 보이게 한 것 (한 달 기간 전체를 한 번에 보여 주는 것이 아님) → 목록이 보이는지 판정하고 오늘 날짜를 고름
+const _dayToday = () => { const k = new Date(Date.now() + 9 * 3600e3); return `${k.getUTCFullYear()}-${String(k.getUTCMonth() + 1).padStart(2, '0')}-${String(k.getUTCDate()).padStart(2, '0')}`; };
+const _daySel = ($b) => $b.find('.v-select').filter((i, e) => Cypress.$(e).is(':visible') && /^\s*\d{4}-\d{2}-\d{2}\s*$/.test(Cypress.$(e).find('.v-select__selection').first().text()))[0];
+// 날짜 목록은 처음 20개만 그려짐 (Vuetify 목록) → 한 달 기간이면 오늘(맨 아래)이 아직 없음 → 목록을 아래로 내려 다음 20개를 그리게 한 뒤 찾음
+const _pickDayInMenu = (day, n = 0) => cy.get('.v-menu__content:visible').last().then(($m) => {
+    const hit = $m.find('.v-list__tile__title').filter((i, e) => e.textContent.trim() === day)[0];
+    if (hit) { cy.wrap(hit).scrollIntoView().click({ force: true }); return; }
+    const tiles = $m.find('.v-list__tile__title').toArray().map((e) => e.textContent.trim());
+    if (n >= 10) { cy.log(`⚠️ [0039111] 날짜 목록에 ${day} 없음 (그려진 ${tiles.length}개 · 마지막 ${tiles[tiles.length - 1] || '-'})`); return; }
+    $m[0].scrollTop = $m[0].scrollHeight;
+    $m[0].dispatchEvent(new Event('scroll'));
+    cy.wait(500);
+    _pickDayInMenu(day, n + 1);
+});
+const pickDayToday = () => cy.get('body').then(($b) => {
+    const sel = _daySel($b);
+    if (!sel) { cy.log('⚠️ [0039111] 검출 탭 날짜 선택 목록이 보이지 않음'); return; }
+    const today = _dayToday();
+    const cur = Cypress.$(sel).find('.v-select__selection').first().text().trim();
+    if (cur === today) return;
+    cy.wrap(Cypress.$(sel).find('.v-select__slot')[0]).click({ force: true });
+    cy.wait(800);
+    _pickDayInMenu(today);
+    cy.wait(2500);
+    // 고른 날짜가 오늘로 바뀌었는지 확인 (목록에 오늘이 없으면 여기서 실패)
+    cy.get('body', { timeout: 10000 }).should(($b2) => {
+        const s2 = _daySel($b2);
+        expect(s2 ? Cypress.$(s2).find('.v-select__selection').first().text().trim() : null, `[0039111] 날짜 목록에서 오늘(${today}) 선택`).to.eq(today);
+    });
+    cy.log(`📅 [0039111] 날짜 선택 ${cur} → ${today}`);
+});
+const checkDayList = () => cy.get('body').then(($b) => {
+    const sel = _daySel($b);
+    cy.writeFile('cypress/probe/검출탭_날짜목록_2910.json', { 시각: new Date().toISOString(), 보임: !!sel, 고른날짜: sel ? Cypress.$(sel).find('.v-select__selection').first().text().trim() : null }, { log: false });
+    expect(!!sel, '!1661 검출 탭 하루 단위 날짜 선택 목록 표시 (Mantis 0039111)').to.eq(true);
+});
 const monthCheck = () => {
     cy.wait(3000);
+    checkDayList();   // 날짜 선택 목록이 보여야 함 (0039111 수정 확인)
+    pickDayToday();   // 오늘 날짜 고르기 (우회 WORKAROUND_0039111 이 꺼져 있을 때 오늘 검출을 보는 방법)
     findDetection(0);
 };
 const DET_TRIES = 10; // [11-25] 20회(약 10분)로 늘렸다가 되돌림 — 시작 일시를 오늘 0시로 바꿔 오늘 앞서 생긴 검출도 찾으므로 약 5분으로 충분 (사용자 결정)
@@ -469,7 +512,9 @@ const findDetection = (n) => {
         }
         cy.log(`⏳ 기간 안 검출 결과 없음 — 30초 후 다시 검색 (${n + 1}/${DET_TRIES})`);
         cy.wait(30000);
-        cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+        cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+        cy.wait(2000);
+        pickDayToday(); // 다시 검색하면 날짜 목록이 처음 날짜로 돌아갈 수 있음
         findDetection(n + 1);
     });
 };
@@ -547,14 +592,29 @@ cy.log('✅ 이력 - 검출 탭 진입 및 데이터 출력 확인 완료!');
       cy.visit('/logcatch/record/accessLog/comprehensiveLog');
       cy.get('input[aria-label="업무시스템"]', { timeout: 30000 }).filter(':visible').should('exist');
       cy.wait(2500);
+      // [2.9.10.0 !1594-16] 저장된 검색 조건이 되살아남 → 「검색 조건 초기화」로 기본값에서 시작 · 끝날 때도 기본값으로 되돌림
+      const resetCond = () => cy.get('body').then(($b) => {
+        const b = $b.find('.v-btn__content').filter((i, e) => vis(e) && /검색 조건 초기화/.test(tx(e)))[0];
+        if (b) { cy.wrap(b).click({ force: true }); cy.wait(2500); }
+      });
+      resetCond();
       cy.get('input[aria-label="업무시스템"]').filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
       cy.wait(1000);
       cy.get('.v-list__tile__title').contains('리눅스_VIP고객').scrollIntoView().closest('.v-list__tile').click({ force: true });
       cy.get('body').type('{esc}');
+      // [2.9.10.0 !1577 · Mantis 0039176 해결] B(체크섬 틀림)가 더는 검출되지 않아 「개인정보 없는 행」이 됨
+      //   → 「개인정보」 토글이 켜져 있으면 B 행이 목록에 안 나와 3건이 안 모임 (11-30 .21 : A · C 2건만) → 토글을 끄고 조회
+      cy.get('body').then(($b) => {
+        const sw = $b.find('.v-input--switch').filter((i, e) => vis(e) && /개인정보/.test(tx(e)))[0];
+        const inp = sw && sw.querySelector('input');
+        const on = !!inp && (inp.getAttribute('aria-checked') === 'true' || inp.checked);
+        note('2_개인정보토글', { 찾음: !!sw, 켜져있었음: on });
+        if (inp && on) { cy.wrap(inp).click({ force: true }); cy.wait(800); }
+      });
       const fresh = ($b) => $b.find('tbody tr').filter((i, e) => vis(e) && !e.closest('.v-dialog')).toArray()
         .filter((r) => { const at = (tx(r).match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/) || [''])[0]; return at >= START.at && /VIP_실시간DLP테스트/.test(tx(r)); });
       const search = (left, round = 1) => {
-        cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+        cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
         cy.wait(3000);
         cy.get('body').then(($b) => {
           const n = fresh($b).length;
@@ -580,13 +640,14 @@ cy.log('✅ 이력 - 검출 탭 진입 및 데이터 출력 확인 완료!');
         const key = MSGS[k].키;
         cy.get('body').then(($b) => {
           const r = fresh($b)[idx];
-          R[key] = { 행: tx(r).slice(0, 200) };
+          R[key] = { 행: tx(r).slice(0, 200), 행일시: (tx(r).match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/) || [''])[0] };
           cy.wrap(r.querySelector('i.g.g-IConfig') || r).click({ force: true });
           cy.wait(4500);
           cy.get('body').then(($b2) => {
             const d = $b2.find('.v-dialog--active').filter((i, e) => vis(e)).last();
             const w = d.find('.v-window-item').filter((i, e) => vis(e)).first();
-            R[key].접속일시 = (tx(d[0]).match(/접속 일시\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/) || [])[1] || '';
+            R[key].처리창열림 = d.length > 0;
+            R[key].접속일시 = (tx(d[0]).match(/접속 일시\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})/) || [])[1] || R[key].행일시 || '';
             R[key].검출표 = w.find('tbody tr').filter((i, e) => vis(e)).toArray().map((x) => tx(x).slice(0, 200)).slice(0, 10);
             R[key].목록API = apiRows[R[key].접속일시] || null;
             note('3_처리창', R);
@@ -599,6 +660,9 @@ cy.log('✅ 이력 - 검출 탭 진입 및 데이터 출력 확인 완료!');
           });
         });
       });
+
+      // 검색 조건 · 「개인정보」 토글을 기본값으로 되돌림 (다른 스펙이 통합 화면을 열 때 영향 없게)
+      resetCond();
 
       // ---------- 판정 ----------
       cy.then(() => {
@@ -616,11 +680,8 @@ cy.log('✅ 이력 - 검출 탭 진입 및 데이터 출력 확인 완료!');
         // B (체크섬 틀림) — [2026-11-25 개발팀 답변] HTTP 응답 본문 경로에서 사업자등록번호 체크섬 검사가 빠진 것은 버그 → Mantis 0039176
         //   수정 전까지 판정은 주석으로 막고 재현 여부만 기록 → cypress/probe/D02B_관찰.json 「B_체크섬틀림_재현」
         note('5_B_체크섬틀림_재현', { Mantis: '0039176', 재현: !!bizRow('B'), 검출행: bizRow('B') || '없음' });
-        if (bizRow('B')) cy.log(`⚠️ 체크섬 틀린 124-81-00999 가 사업자등록번호로 검출됨 (Mantis 0039176 재현 · 판정 보류) — ${bizRow('B')}`);
-        else cy.log('✅ 체크섬 틀린 124-81-00999 는 검출 안 됨 — 수정 확인되면 아래 판정 주석 해제');
-        /* [Mantis 0039176 해결 후 주석 해제]
-        expect(bizRow('B'), '체크섬 틀린 124-81-00999 는 사업자등록번호로 검출되지 않음').to.eq('');
-        */
+        // [2.9.10.0 !1577 · Mantis 0039176 해결] 판정 주석 해제
+        expect(bizRow('B'), '!1577 체크섬 틀린 124-81-00999 는 사업자등록번호로 검출되지 않음 (Mantis 0039176)').to.eq('');
       });
       cy.log('✅ [2.9.9.0] !1480 사업자등록번호 검출 확인 완료');
     });

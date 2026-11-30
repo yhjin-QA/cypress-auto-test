@@ -237,7 +237,7 @@ cy.get('input[aria-label=""][readonly="readonly"]').filter(':visible').first()
 cy.get('i.material-icons').filter((i, el) => el.textContent.trim() === 'event').should('have.length.gte', 2);
 
 // 버튼확인
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 검색 조건 입력문구 확인
 dateInputs().should('have.length.at.least', 1);
@@ -365,7 +365,7 @@ selectSystemInRange(TARGET_SYSTEM);
     cy.get('input[aria-label="IP"]').filter(':visible').clear().type('10.10.54.1');
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
     //검색결과 통계 그래프 문구 확인 코드
     cy.get('div[title="개인정보 유형별 현황"]').should('be.visible').and('contain.text', '개인정보 유형별 현황');
@@ -393,7 +393,7 @@ cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1)
   .closest('.v-input').find('i.material-icons').should('exist');
 
 // 검색 버튼확인
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 검색조건 입력문구 확인
 cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
@@ -456,7 +456,7 @@ pickDeptInRange();
 
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     //검색결과 통계 그래프 문구 확인 코드
@@ -496,7 +496,7 @@ cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1)
   .closest('.v-input').find('i.material-icons').should('exist');
 
 // 검색 버튼 확인
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 // 검색조건 입력문구 확인
 cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
 
@@ -512,7 +512,7 @@ cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visi
 
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
     //검색결과 통계 그래프 문구 확인 코드
     cy.get('div[title="개인정보 유형별 현황"]').should('be.visible').and('contain.text', '개인정보 유형별 현황');
@@ -538,7 +538,7 @@ cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visi
     // 종료날짜 달력 아이콘확인
     cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1).closest('.v-input').find('.material-icons:contains("event")').should('be.visible');
     // 검색 버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('span').filter(':visible').contains('정보 사용자').should('be.visible');
@@ -574,7 +574,7 @@ cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visi
     cy.get('.v-list__tile__title').filter(':visible').eq(0).click({ force: true });
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
     //검색결과 통계 그래프 문구 확인 코드
     cy.get('div[title="개인정보 유형별 현황"]').should('be.visible').and('contain.text', '개인정보 유형별 현황');
@@ -594,7 +594,7 @@ cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visi
     // 종료날짜 달력 아이콘확인
     cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1).closest('.v-input').find('.material-icons:contains("event")').should('be.visible');
     // 검색 버튼확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색 조건 입력 문구확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="그룹"]').filter(':visible').should('be.visible');
@@ -623,7 +623,7 @@ cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visi
     cy.get('body').type('{esc}');
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
     //검색결과 통계 그래프 문구 확인 코드
@@ -646,7 +646,7 @@ cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visi
     // 종료날짜 달력 아이콘확인
     cy.get('input[type="text"][readonly="readonly"]').filter(':visible').eq(1).closest('.v-input').find('.material-icons:contains("event")').should('be.visible');
     // 검색 버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
 
@@ -668,7 +668,7 @@ cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visi
     
 
     // 검색 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
 
     //검색결과 통계 그래프 문구 확인 코드
     cy.get('div[title="개인정보 유형별 현황"]').should('be.visible').and('contain.text', '개인정보 유형별 현황');

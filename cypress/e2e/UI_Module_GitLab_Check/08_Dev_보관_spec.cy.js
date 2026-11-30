@@ -162,7 +162,7 @@ describe('로그캐치 사이트 테스트', () => {
      //엑셀다운로드 버튼 존재 확인
      cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
      //검색 버튼 존재확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 문구열 확인
      cy.get('th').filter(':visible').contains('접속기록 날짜').should('be.visible');
      cy.get('th').filter(':visible').contains('점검 횟수').should('be.visible');
@@ -185,7 +185,7 @@ describe('로그캐치 사이트 테스트', () => {
      //엑셀다운로드 버튼 존재 확인
      cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').should('be.visible');
      //검색 버튼 존재확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // 표 문구열 확인
      cy.get('th').filter(':visible').contains('업무시스템').should('be.visible');
      // 2.9.1.262_r35274 파일명 -> 파일 명 띄어쓰기

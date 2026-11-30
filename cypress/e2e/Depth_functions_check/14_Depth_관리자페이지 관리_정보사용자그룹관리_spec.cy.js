@@ -269,7 +269,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
      cy.get('input[aria-label="값"]').filter(':visible').should('be.visible');
      cy.get('input[aria-label="조건"]').filter(':visible').should('be.visible');
      // 검색 버튼 확인
-     cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
      // v버튼 아이콘 존재확인
     cy.get('.material-icons').filter(':visible').contains('keyboard_arrow_down').should('be.visible');
     // 정책 추가버튼 확인
@@ -318,7 +318,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     cy.get('.v-menu__content:visible').contains('.v-list__tile__title', '이름').click({ force: true });
     // 2. 검색어 입력 및 실행
     cy.get('input[aria-label="값"]').should('be.visible').clear().type(targetName);
-    cy.get('.v-btn__content').filter(':visible').contains('검색').click({ force: true });
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(2000); // 검색 결과 렌더링 시간 확보
 
 
