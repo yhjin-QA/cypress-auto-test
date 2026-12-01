@@ -835,26 +835,19 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
     // 3. 사라지는 것 확인
     cy.get('.v-snack__content', { timeout: 30000 }).should('not.exist');
      
-    //실제 로컬 폴더 다운로드 시간 주기
-    cy.wait(7000);
-    
-    // [검증] 다운로드 폴더를 확인합니다.
-    // 수행시 기존에 다운로드 받아두었던 파일은 자동으로 지움(사전초기화)
-    // 폴더경로 : C:\Users\user\Desktop\CypressWork\cypress\downloads
-    cy.task('readDirectory', 'cypress/downloads').then((files) => {
-    // files: 다운로드 폴더에 있는 모든 파일 이름들의 리스트
-  
-    // 조건에 맞는 파일 찾기 (이름에 'log-excel'이 있고, 확장자가 '.zip'인 것)
-     const myFile = files.find(file => file.includes('log-excel') && file.endsWith('.zip'));
-
-     // 로그 출력
-     if (myFile) {
-      cy.log(`✅ 다운로드 성공! 파일명: ${myFile}`);
-     }
-
-     // 검증: 파일이 존재해야 함 (없으면 에러 발생)
-       expect(myFile).to.not.be.undefined; 
-     });
+    // [12-01] 7초 한 번 확인 → 최대 90초 동안 5초마다 확인
+    //   2.9.10.0 부터 「검색」이 고른 조건(1월 20일 ~ 오늘)으로 조회되어 엑셀이 커짐 (전에는 「검색 조건 초기화」가 눌려 오늘 하루치만 받음)
+    //   Auto-PC 12-01 실행 : 7초 안에 zip 이 없어 실패
+    // 폴더경로 : C:\Users\user\Desktop\CypressWork\cypress\downloads (수행 시 기존 파일은 자동으로 지움)
+    const waitZip = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((files) => {
+      const myFile = files.find((file) => file.includes('log-excel') && file.endsWith('.zip'));
+      if (myFile) { cy.log(`✅ 다운로드 성공! 파일명: ${myFile} (${n * 5}초)`); return; }
+      if (n >= 18) { expect(myFile, `엑셀 zip 다운로드 (90초 동안 없음 · 폴더: ${files.join(', ') || '비어 있음'})`).to.not.be.undefined; return; }
+      cy.wait(5000, { log: false });
+      waitZip(n + 1);
+    });
+    cy.wait(2000);
+    waitZip();
 
     
     cy.log('✅ 이력 - 통합 탭 진입 및 데이터 출력 확인 완료!');

@@ -90,10 +90,15 @@ const readState = ($p) => {
   const pg = [...p.querySelectorAll('.v-datatable__actions__pagination, .list-pager-info')].map((e) => { const m = t(e).match(/(?:of|\/)\s*(\d+)\s*$/); return m ? Number(m[1]) : 0; });
   // [2.9.9.0] 등록된 필터가 없으면 「등록 필터 상세 보기」 안에 「필터 목록 (N)」 · 목록 표가 아예 안 그려짐 (2026-11-23 .21 · 사용자 IP 제외 탭)
   //   → 표가 변경 이력 1개뿐이면 목록 0건으로 보고, 그 표를 변경 이력으로 읽는다
-  const listMissing = !lab && tbs.length < 2;
+  // [12-01] 표를 순서가 아니라 머리로 구분 : 「발생 일시」로 시작하면 변경 이력 표 (Auto-PC 에서 「필터 목록 (0)」 글자는 있고 목록 표가 없어 변경 이력 머리를 [] 로 읽은 실패)
+  const isHist = (tb) => /^발생 일시/.test(head(tb)[0] || '');
+  const histTb = tbs.find(isHist);
+  const listTb = tbs.find((tb) => !isHist(tb));
+  const listMissing = !listTb;
   if (listMissing) {
-    return { listMissing, label: 0, listTotal: 0, histTotal: pg[0], listHead: [], histHead: head(tbs[0]), list: [], hist: rows(tbs[0]) };
+    return { listMissing, label: Number((lab.match(/\((\d+)\)/) || [])[1] || 0), listTotal: 0, histTotal: pg[pg.length - 1], listHead: [], histHead: head(histTb), list: [], hist: rows(histTb) };
   }
+  if (histTb && tbs.indexOf(histTb) === 0) tbs.reverse();
   const listEmpty = rows(tbs[0]).length === 0;
   return {
     listMissing,
