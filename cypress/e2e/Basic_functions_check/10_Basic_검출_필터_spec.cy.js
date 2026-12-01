@@ -113,11 +113,39 @@ const readState = ($p) => {
     hist: rows(tbs[1])
   };
 };
+// [12-01] 「등록 필터 상세 보기」 · 「변경 이력」 은 구역마다 접기 화살표가 있고, 접힘 상태가 남아 다음 실행에도 접힌 채 열림 (Auto-PC · 로컬 모두 확인)
+//   → 구역(제목 1개만 품는 가장 큰 상자)마다 내용이 없으면 그 구역 화살표를 눌러 펼침 · 펼쳐져 있으면 누르지 않음
+//   등록 필터 상세 보기 내용 = 「필터 목록」 글자 · 변경 이력 내용 = 머리 「발생 일시」 표 (누른 기록은 B10F_관찰 「펼침_탭_구역」)
+const hasHist = (el) => [...el.querySelectorAll('table.v-datatable')].some((tb) => /^발생 일시/.test(t(tb.querySelector('thead th') || document.createElement('i'))));
+const SECTIONS = [
+  { name: '등록 필터 상세 보기', filled: (c) => /필터 목록/.test(t(c)) },
+  { name: '변경 이력', filled: (c) => hasHist(c) },
+];
+const sectionCard = (p, name) => {
+  const hl = [...p.querySelectorAll('.c-headline')].find((h) => t(h) === name || t(h).startsWith(name));
+  if (!hl) return null;
+  let c = hl;
+  while (c.parentElement && c.parentElement !== p && c.parentElement.querySelectorAll('.c-headline').length === 1) c = c.parentElement;
+  return c;
+};
+const ensureOpen = (tab, n = 0) => pane(tab).then(($p) => {
+  const p = $p[0];
+  const closed = SECTIONS.filter((S) => { const c = sectionCard(p, S.name); return c && !S.filled(c); });
+  if (!closed.length) return;
+  if (n < 3) { cy.wait(1000, { log: false }); ensureOpen(tab, n + 1); return; }
+  closed.forEach((S) => {
+    const c = sectionCard(p, S.name);
+    const icon = [...c.querySelectorAll('i, .v-icon')].find((i) => /^(keyboard_arrow_(down|up)|expand_(more|less))$/.test(t(i)));
+    note(`펼침_${tab.label}_${S.name}`, icon ? `접혀 있어 ${t(icon)} 클릭` : '접혀 있으나 화살표 못 찾음 — 제목 클릭');
+    cy.wrap(icon || c.querySelector('.c-headline')).scrollIntoView().click({ force: true });
+    cy.wait(1500);
+  });
+});
 // check 가 통과할 때까지 다시 읽음 → 읽은 값을 넘김
-const state = (tab, check) => pane(tab).should(($p) => {
+const state = (tab, check) => { ensureOpen(tab); return pane(tab).should(($p) => {
   expect($p.length, '보이는 탭 내용').to.eq(1);
   if (check) check(readState($p));
-}).then(($p) => readState($p));
+}).then(($p) => readState($p)); };
 
 // ---------- 동작 ----------
 const saveBtn = (tab) => pane(tab).find('button, .v-btn').filter((i, e) => shown(e) && t(e) === '저장').first();
