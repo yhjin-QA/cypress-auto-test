@@ -62,6 +62,7 @@ const setStatPeriodYesterday = () => {
 // [2026-11-23] Mantis 0038964 확인 — 저장 후 보고서를 다시 열었을 때 대상기간이 저장한 값(어제 하루) 그대로인지
 //   저장할 때마다 하루씩 앞당겨지면 실패 (재현 시 cypress/probe/D06X_0038964_관찰.json 에 기록)
 const OBS_0038964 = { 시각: new Date().toISOString() };
+const SPLIT_OBS = { 시각: new Date().toISOString() }; // 분할 내보내기 관찰 (0038852)
 const checkPeriodKept = (when) => {
   if (Cypress.env('STAT_PERIOD') === 'default') return;
   const _t = new Date();
@@ -73,7 +74,7 @@ const checkPeriodKept = (when) => {
     // [2026-11-25] 0038964 재현 중 → 판정은 주석으로 막고 재현 여부만 기록 (전체 실행 빨간불 방지 · 사용자 결정)
     //   재현 여부 : cypress/probe/D06X_0038964_관찰.json 의 「재현」(시점별) — 수정되면 false 로 바뀜 → 그때 아래 판정 주석 해제
     const repro = v[0] !== ymd || v[1] !== ymd;
-    OBS_0038964[when] = { 재현: repro, 저장한값: [ymd, ymd], 다시연값: v };
+    OBS_0038964[when] = { 결과: repro ? '재현됨(결함)' : '재현 없음(정상)', 재현: repro, 저장한값: [ymd, ymd], 다시연값: v };
     cy.writeFile('cypress/probe/D06X_0038964_관찰.json', OBS_0038964, { log: false });
     if (repro) cy.log(`⚠️ Mantis 0038964 재현 — ${when} : 저장 ${ymd} ~ ${ymd} → 다시 연 값 ${v[0]} ~ ${v[1]}`);
     // [2.9.10.0 !1559 · Mantis 0038964 해결 → 판정 주석 해제]
@@ -212,8 +213,22 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     cy.contains('button', '보고').click({ force: true });
     cy.wait(2000);
     cy.log('--- 화면 검증 시작 ---');
+    // [12-02] 로그인 직후 이상행위 모니터링 대시보드(실시간)가 그려지는 중이면 주소만 보고 화면으로 바뀌고 내용은 대시보드로 남는 경우가 있음
+    //   → 「보고서 목록」이 15초 안에 안 보이면 보고 화면 주소로 다시 들어감
+    const reportReady = (n = 0) => cy.get('body').then(($b) => {
+      if ($b.find('.c-headline:contains("보고서 목록")').length) return;
+      if (n >= 15) {
+        cy.log('⚠️ 보고 화면이 그려지지 않음 — 주소로 다시 들어감');
+        cy.visit('https://10.10.54.21:18443/logcatch/report/reportType/comprehensiveAccessReport');
+        cy.wait(4000);
+        return;
+      }
+      cy.wait(1000, { log: false });
+      reportReady(n + 1);
+    });
+    reportReady();
     cy.get('.tab-btn').contains('접속기록 종합 보고서').closest('button').should('not.have.class', 'inactive');
-    cy.contains('.c-headline', '보고서 목록').should('exist');
+    cy.contains('.c-headline', '보고서 목록', { timeout: 20000 }).should('exist');
     // v 아이콘 확인하는 코드
     cy.get('.v-icon').filter(':visible').contains('keyboard_arrow_down').should('be.visible');
     // 표 문구열 확인
@@ -498,7 +513,9 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     //const extensions = ['html', 'xlsx', 'pdf', 'docx', 'mht', 'xls', 'ppt', 'txt', 'jpg', 'png', 'gif', 'tif', 'svg', 'hwp', 'csv']; 
     // 약식버전
     //const extensions = ['html', 'xlsx', 'pdf', 'docx', 'ppt', 'hwp', 'csv']; 
-    const extensions = ['pdf','docx']; 
+    // [2.9.10.0 !1559 · Mantis 0038852 해결 (12-02)] 선택한 확장자가 EXPORT 파일에 반영되는지 — 릴리즈노트 재현 확장자(docx · xlsx · hwp · pdf)로 넓힘
+    //   (옛 약식 : ['pdf','docx']) · 보고서 3종 × 4 확장자 = 12회 내보내기 · 다운로드 파일 확장자 판정은 아래 readDirectory
+    const extensions = ['pdf', 'docx', 'xlsx', 'hwp']; 
 
 
     // 2. [바깥쪽 루프] 보고서 종류를 하나씩 꺼냅니다.
@@ -575,7 +592,20 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     
         // 3. 🌟 [최종 해결책] 아이프레임 안의 글자를 찾는 대신, 그물에 통신이 걸려들 때까지 60초를 기다립니다!
         // 이 통신이 200(성공)으로 떨어졌다는 것은, 이미지든 글자든 리포트 렌더링이 무사히 끝났다는 뜻입니다.
-        cy.wait('@loadReport', { timeout: 60000 }).its('response.statusCode').should('eq', 200);
+        // [2.9.10.0 · Mantis 0038837 해결 (12-02)] 미리보기 응답 200 + 응답 안에 OZ 데이터 로딩 오류(1020030014 · 제거된 statistics_alert_base_bsn 조회)가 없어야 함
+        //   0038837 재현 보고서 = 개인정보접속 종합 보고서 (page_5 SQL). 응답이 글자가 아니면(바이너리) 오류 글자 확인은 건너뜀
+        cy.wait('@loadReport', { timeout: 60000 }).then((x) => {
+          expect(x.response.statusCode, `${reportType} 미리보기 응답`).to.eq(200);
+          const b = x.response.body;
+          let txt = '';
+          if (typeof b === 'string') txt = b;
+          else if (b instanceof ArrayBuffer) txt = new TextDecoder('utf-8').decode(b);
+          else if (b && typeof b === 'object') txt = JSON.stringify(b);
+          if (txt) {
+            const bad = (txt.match(/1020030014|statistics_alert_base_bsn|relation "[^"]+" does not exist/) || [])[0];
+            expect(bad || '', `[0038837] ${reportType} · ${ext} 미리보기 데이터 로딩 오류 없음`).to.eq('');
+          }
+        });
         cy.log('✅ 오즈 리포트 렌더링 완료 (통신 성공 검증)!');
 
         // [확장자 선택 검증] 좌측 폼에 방금 선택한 확장자(ext)가 정확히 남아있는지 확인
@@ -588,7 +618,13 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         // [내보내기 검증] 파일 다운로드 요청 및 로컬 폴더 확인
         // ========================================== 
         // 1. 내보내기 버튼 클릭 (보고서가 이미 열려있는 상태이므로 바로 클릭)
-        cy.get('.v-btn__content').filter(':visible').contains('내보내기').click({ force: true });
+        // [12-02 · 0038852] 이번 내보내기로 새로 생긴 파일만 판정 (전에는 앞 보고서의 같은 확장자 파일로도 통과할 수 있었음)
+        //   다운로드 폴더는 지우지 않고(받는 중 폴더 삭제 위험) 내보내기 전 파일 목록과 비교
+        let BEFORE = [];
+        cy.task('readDirectory', 'cypress/downloads').then((fs0) => { BEFORE = fs0; });
+        // [12-02] 화면 단추는 「EXPORT」 · 「분할 내보내기」 두 개 — 옛 contains('내보내기') 는 「분할 내보내기」를 눌러 왔음 (EXPORT 글자엔 「내보내기」가 없음)
+        //   0038852 재현 절차는 EXPORT → 정확히 「EXPORT」 단추를 누름 · 분할 내보내기는 아래에서 따로 눌러 결과를 기록
+        cy.get('.v-btn__content').filter(':visible').filter((i, e) => /^\s*EXPORT\s*$/i.test(e.innerText || '')).first().click({ force: true });
         cy.wait(1000); 
 
         // 2. [최종 수정] 스낵바 존재 여부와 관계없이 에러를 내지 않는 방식
@@ -605,10 +641,18 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         });
 
         // 3. 실제 로컬 폴더에 파일이 다운로드될 시간을 넉넉히 줍니다.
-        cy.wait(9000); 
+        // [12-02] 9초 고정 대기 → 보고서 파일(Depth검증용 · 받는 중 .crdownload 제외)이 생길 때까지 최대 60초 (hwp · xlsx 는 더 오래 걸릴 수 있음)
+        const waitExport = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
+          if (fs.some((f) => !BEFORE.includes(f) && f.includes('Depth검증용') && !/\.(crdownload|tmp)$/.test(f)) || n >= 12) return;
+          cy.wait(5000, { log: false });
+          waitExport(n + 1);
+        });
+        cy.wait(4000);
+        waitExport();
         
         // 4. 로컬 다운로드 폴더에서 파일 확인
-        cy.task('readDirectory', 'cypress/downloads').then((files) => {
+        cy.task('readDirectory', 'cypress/downloads').then((allFiles) => {
+          const files = allFiles.filter((f) => !BEFORE.includes(f)); // 이번 내보내기로 새로 생긴 파일만
           
           // 💡 핵심: 다운로드된 파일명 규칙에 맞게 찾기!
           // 웹에서 다운로드 시 띄어쓰기가 '+'나 '%20'으로 치환되는 경우가 많습니다.
@@ -639,10 +683,49 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
             cy.log(`✅ [${ext}] 파일 다운로드 확인 완료! (파일명: ${downloadedFile})`);
           }
           // 로컬 폴더 파일 실제 검증 로그
-          expect(downloadedFile, `[${ext}] 로컬 다운로드 파일 존재 여부 검증`).to.not.be.undefined; 
+          expect(downloadedFile, `[0038852] ${reportType} — 고른 확장자 ${ext} 로 새 파일이 내보내짐 (새 파일: ${files.join(', ') || '없음'})`).to.not.be.undefined; 
         });
 
         cy.log(`🚀 [${reportType}] - [${ext}] 모든 검증(미리보기+다운로드) 완벽 종료!`);
+
+        // [12-02 · 0038852 분할 옵션] 「분할 내보내기」 결과를 기록만 (판정 기준 확정 전) → cypress/probe/D06X_분할내보내기.json
+        {
+          // EXPORT 뒤에는 수정 화면이 닫히고 보고서 목록만 남음 (12-02 확인) → 보고서를 다시 연 뒤 분할 내보내기
+          cy.wait(2000);
+          cy.contains('a', 'Depth검증용 보고서_auto').click({ force: true });
+          cy.wait(3000);
+          let B2 = [];
+          cy.task('readDirectory', 'cypress/downloads').then((fs0) => { B2 = fs0; });
+          cy.get('.v-btn__content').filter(':visible').filter((i, e) => /^\s*분할 내보내기\s*$/.test(e.innerText || '')).first().click({ force: true });
+          cy.wait(2000);
+          cy.get('body').then(($b) => {
+            const dlg = $b.find('.v-dialog--active').filter((i, e) => Cypress.$(e).is(':visible')).last();
+            const snack = $b.find('.v-snack__content').filter((i, e) => Cypress.$(e).is(':visible')).toArray().map((e) => e.innerText.trim());
+            SPLIT_OBS[`${reportType} · ${ext}`] = { 창: dlg.length ? dlg[0].innerText.replace(/\s+/g, ' ').slice(0, 400) : null, 알림: snack };
+            if (dlg.length) {
+              // 창이 뜨면 내용만 기록하고 닫음 (옵션은 아직 건드리지 않음)
+              cy.get('body').type('{esc}', { force: true });
+              const x = dlg.find('button, .v-btn').filter((i, e) => /^(취소|닫기|close)$/.test((e.innerText || '').trim()))[0];
+              if (x) cy.wrap(x).click({ force: true });
+            }
+          });
+          const waitSplit = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
+            const nw = fs.filter((f) => !B2.includes(f) && !/\.(crdownload|tmp)$/.test(f));
+            if (nw.length || n >= 8) {
+              // 기대 (0038852 본문) : 고른 확장자로 나뉜 「여러 파일」 · 12-02 사용자 확인 : 아직 한 파일로 만들어지는 버그 남음 → 판정하지 않고 재현 여부만 기록
+              const ok = nw.length >= 2 && nw.every((f) => f.toLowerCase().endsWith(`.${ext}`) || /\.zip$/i.test(f));
+              SPLIT_OBS[`${reportType} · ${ext}`].새파일 = nw;
+              SPLIT_OBS[`${reportType} · ${ext}`].재현_한파일 = !ok;
+              SPLIT_OBS[`${reportType} · ${ext}`].결과 = ok ? '재현 없음(정상) — 여러 파일로 나뉨' : `재현됨(결함) — 한 파일(${nw.length}개)로만 내보내짐`;
+              if (!ok) cy.log(`⚠️ [0038852 분할 내보내기 재현] ${reportType} · ${ext} — 새 파일 ${nw.length}개 (${nw.join(', ') || '없음'})`);
+              cy.writeFile('cypress/probe/D06X_분할내보내기.json', SPLIT_OBS, { log: false });
+              return;
+            }
+            cy.wait(5000, { log: false });
+            waitSplit(n + 1);
+          });
+          waitSplit();
+        }
 
         // ==========================================
         // 🌟 [추가된 핵심 코드] 다음 루프를 위해 보고서 다시 열어두기!
