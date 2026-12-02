@@ -154,7 +154,24 @@ dateInputs().should('have.length.at.least', 1);
 // cy.get('label').filter(':visible').contains('추적 타입').should('be.visible');
 cy.get('span').filter(':visible').contains('정보 사용자').should('be.visible');
 
- /*
+// [2.9.10.0 · Mantis 0038639 해결 (12-02) → 주석 해제] (옛 : 맨티스 38481 · 0038639 — 「개인정보 사용량」 카드 값 ≠ 하단 표 「개인정보 사용 건수」 합계로 주석 처리)
+//   정보사용자 별 · 부서 별 · 업무 시스템 별 : 카드 클릭 → 하단 표 합계 = 카드 값 판정
+//   [2.9.10.0 !1492] 하단 표가 여러 쪽이면 첫 쪽만 더해짐 → 합산 전에 쪽 크기를 가장 큰 값으로 바꾸고 한 쪽에 다 보이는지 확인 (pagerAll)
+const pagerAll = () => cy.get('body').then(($b) => {
+  const sz = $b.find('.list-pager .list-pager-size').filter((i, e) => Cypress.$(e).is(':visible'))[0];
+  if (!sz) { cy.log('ℹ️ 하단 표 쪽 크기 선택 없음'); return; }
+  cy.wrap(sz).find('.v-select__slot, .v-input__slot').first().click({ force: true });
+  cy.wait(800);
+  cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title').then(($o) => {
+    const opts = $o.toArray().map((e) => ({ e, n: parseInt(e.textContent, 10) })).filter((o) => !Number.isNaN(o.n)).sort((a, b) => b.n - a.n);
+    if (opts.length) cy.wrap(opts[0].e).click({ force: true });
+  });
+  cy.wait(2500);
+  cy.get('.list-pager-info').filter(':visible').first().invoke('text').then((tx) => {
+    const m = tx.match(/(\d+)\s*-\s*(\d+)\s*\/\s*(\d+)/);
+    if (m) expect(Number(m[2]), `하단 표가 한 쪽에 다 보임 (${tx.trim()}) — 아니면 합계가 모자람`).to.eq(Number(m[3]));
+  });
+});
 // 맨티스 이슈 : 38481
 // 상태 > 정보사용자 별 화면 - 상단 "개인정보 사용량" 카드 값이 실제 하단 표 데이터 합계와 불일치 (0건 vs 실제 610건) (맨티스 이슈 : 38481 )
 
@@ -179,7 +196,7 @@ cy.get('span').filter(':visible').contains('정보 사용자').should('be.visibl
     cy.get('input[aria-label="업무시스템"]').filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
     cy.wait(500);
     // 업무시스템중 EUS_tester3 클릭하는 코드
-    cy.get('.v-list__tile__title').contains('JEUS_tester3').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
+    cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', 'JEUS_tester3').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
     cy.wait(1000);
     // 컨텍스트 메뉴 닫기
     cy.get('body').type('{esc}');
@@ -190,7 +207,7 @@ cy.get('span').filter(':visible').contains('정보 사용자').should('be.visibl
     cy.get('span[title="정보 사용자"]').filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
     cy.wait(500);
     // 추적타입중 - 아이피 클릭
-    cy.get('.v-list__tile__title').contains('아이피').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
+    cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', '아이피').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
     // 선택 후 메뉴 닫기
     cy.get('body').type('{esc}');
 
@@ -259,7 +276,8 @@ cy.get('span').filter(':visible').contains('정보 사용자').should('be.visibl
      // 표가 화면에 완전히 렌더링되었는지 확인
      cy.get('table').filter(':visible').should('be.visible');
      // 보이는 표의 본문(tbody) 행(tr)을 순회하며 덧셈
-     cy.get('table').filter(':visible').find('tbody tr').each(($row) => {
+     pagerAll();
+    cy.get('table').filter(':visible').find('tbody tr').each(($row) => {
      // 각 행의 마지막 열(td) 텍스트 가져오기
      const cellText = $row.find('td').eq(-1).text();
      const num = parseInt(cellText.replace(/[^0-9]/g, ''), 10);
@@ -271,7 +289,7 @@ cy.get('span').filter(':visible').contains('정보 사용자').should('be.visibl
         // 3. [최종 검증] 상단 숫자 vs 하단 표 합계
         cy.log(`📊 상단 카드 클릭 수: ${expectedTotal_IP} / 하단 표 계산 합계: ${tableSum}`);
         // 두 숫자가 일치하는지 단호하게 검증!
-        expect(tableSum).to.equal(expectedTotal_IP);
+        expect(tableSum, `[0038639] 「개인정보 사용량」 카드 ${expectedTotal_IP} = 하단 표 합계`).to.equal(expectedTotal_IP);
       });
     });
 
@@ -291,7 +309,7 @@ cy.get('span').filter(':visible').contains('정보 사용자').should('be.visibl
     cy.get('input[aria-label="업무시스템"]').filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
     cy.wait(500);
     // 업무시스템중 리눅스_배송관리 클릭하는 코드
-    cy.get('.v-list__tile__title').contains('리눅스_배송관리').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
+    cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', '리눅스_배송관리').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
     cy.wait(1000);
     // 컨텍스트 메뉴 닫기
     cy.get('body').type('{esc}');
@@ -299,8 +317,17 @@ cy.get('span').filter(':visible').contains('정보 사용자').should('be.visibl
     // [2.9.7] '추적 타입' 입력칸(aria-label) 없어짐 — 기본값이 '정보 사용자'라 선택 생략 (Basic 03 과 동일)
     // cy.get('input[aria-label="추적 타입"]').filter(':visible').click({ force: true });
     // cy.wait(500);
-    // cy.get('.v-list__tile__title').contains('정보 사용자').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
+    // cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', '정보 사용자').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
     // cy.get('body').type('{esc}');
+    // [2.9.10.0] 앞 단계에서 추적 타입을 「아이피」로 바꿔 두었으므로 「정보 사용자」로 되돌림 (주석 해제 후 첫 실행 12-02 : span[title="정보 사용자"] 없음)
+    cy.get('body').then(($b) => {
+      if ($b.find('span[title="정보 사용자"]').filter(':visible').length) return;
+      cy.get('span[title="아이피"]').filter(':visible').first().closest('.v-input').find('.v-input__slot').click({ force: true });
+      cy.wait(500);
+      cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', '정보 사용자').scrollIntoView().closest('.v-list__tile').click({ force: true });
+      cy.get('body').type('{esc}');
+      cy.wait(500);
+    });
     cy.get('span[title="정보 사용자"]').filter(':visible').should('exist');
 
     // '사용자' 입력창에 '호준'을 입력하여 검색 결과를 띄웁니다.
@@ -391,7 +418,7 @@ dateInputs().eq(0)
     cy.get('input[aria-label="업무시스템"]').filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
     cy.wait(500);
     // 업무시스템중 EUS_tester3 클릭하는 코드
-    cy.get('.v-list__tile__title').contains('리눅스_VIP고객').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
+    cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', '리눅스_VIP고객').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
     cy.wait(1000);
     // 컨텍스트 메뉴 닫기
     cy.get('body').type('{esc}');
@@ -401,7 +428,7 @@ dateInputs().eq(0)
     cy.get('input[aria-label="그룹"]').filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
     cy.wait(500);
     // 그룹별중 제품기획팀 클릭하는 코드
-    cy.get('.v-list__tile__title').contains('제품기획팀').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
+    cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', '제품기획팀').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
     // 선택 후 메뉴 닫기
     cy.get('body').type('{esc}');
 
@@ -463,6 +490,7 @@ dashboardStats2.forEach((stat) => {
     // 2. [하단] 나타난 표의 '개인정보 사용 건수'를 모두 더해서 비교합니다.
     cy.get('@expectedTotal').then((expectedTotal) => {
       let tableSum = 0; 
+    pagerAll();
     cy.get('table').filter(':visible').find('tbody tr').each(($row) => {
       // 각 행의 마지막 열(td) 텍스트 가져오기
       const cellText = $row.find('td').eq(-1).text();
@@ -476,7 +504,7 @@ dashboardStats2.forEach((stat) => {
     }).then(() => {
        // 3. [최종 검증] 상단 숫자 vs 하단 표 합계
        cy.log(`📊 상단 카드 클릭 수: ${expectedTotal} / 하단 표 계산 합계: ${tableSum}`);
-       expect(tableSum).to.equal(expectedTotal);
+       expect(tableSum, `[0038639] 「개인정보 사용량」 카드 ${expectedTotal} = 하단 표 합계 (부서 별)`).to.equal(expectedTotal);
       });
     });
     
@@ -660,16 +688,13 @@ cy.get('@expectedTotal_IP').then((expectedTotal_IP) => {
   // ==========================================
   // 페이지수 10 -> 100 개 옵션 변경
   // ==========================================
-  cy.wait(1000);
-  cy.get('.v-select__selection--comma').filter(':visible').contains('10').click({ force: true });
-  cy.wait(1000);
-  cy.get('.v-menu__content').filter(':visible').contains('100').click({ force: true });
-  cy.wait(3000);
+  // [2.9.10.0] 옛 「10 → 100」 쪽 크기 변경은 합산 직전 pagerAll() 로 대신함
 
   // 2. [하단] 현재 화면에 보이는 표의 데이터를 모두 더합니다.
   let tableSum = 0;
   cy.get('table').filter(':visible').should('be.visible');
-  cy.get('table').filter(':visible').find('tbody tr').each(($row) => {
+  pagerAll();
+    cy.get('table').filter(':visible').find('tbody tr').each(($row) => {
     const cellText = $row.find('td').eq(-1).text();
     const num = parseInt(cellText.replace(/[^0-9]/g, ''), 10);
     if (!isNaN(num)) {
@@ -678,7 +703,7 @@ cy.get('@expectedTotal_IP').then((expectedTotal_IP) => {
     }
   }).then(() => {
     cy.log(`📊 상단 카드 클릭 수: ${expectedTotal_IP} / 하단 표 계산 합계: ${tableSum}`);
-    expect(tableSum).to.equal(expectedTotal_IP);
+    expect(tableSum, `[0038639] 「개인정보 사용량」 카드 ${expectedTotal_IP} = 하단 표 합계`).to.equal(expectedTotal_IP);
   });
 });
 
@@ -690,7 +715,7 @@ cy.get('div[title="업무시스템별 개인정보 사용 현황"]').should('be.
 
 cy.log('✅ 업무 시스템 별 탭 진입 및 데이터 출력 확인 완료!');
 
-*/
+// [0038639 주석 해제 끝]
 
     
    
