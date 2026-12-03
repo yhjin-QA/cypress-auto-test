@@ -580,6 +580,77 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     cy.log('🎉 신규 관리자 계정(AutoUser) 추가 완벽 성공!');
 
     // ==========================================================
+    // [12-03 · Mantis 0036940] 관리자 계정 수정 — 이메일 · 접속 가능 IP 를 바꿔 저장하면 다시 열었을 때 그 값이어야 함
+    //   대상 : 방금 만든 임시 계정 AutoUser (운영 계정은 건드리지 않음 · 바로 아래에서 삭제됨)
+    //   확인 중 실패해도 AutoUser 삭제까지 진행한 뒤, 맨 끝에서 판정 (기록 : cypress/probe/D14A_0036940.json)
+    // ==========================================================
+    const R36940 = { 시각: new Date().toISOString(), 이메일값: 'autouser@logcatch.com', IP값: '10.10.0.99' };
+    const n36940 = () => cy.writeFile('cypress/probe/D14A_0036940.json', R36940, { log: false });
+    const vis36940 = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    // [12-03 사용자 확인] 아이디를 누르면 창이 아니라 「편집 화면」(페이지)이 열림 · 이메일 · IP 는 아래 화살표가 있는 입력 목록(콤보박스) → 값 입력 후 Enter 로 추가
+    const open36940 = () => {
+      cy.get('table').eq(1).within(() => { cy.contains('a', 'AutoUser').click({ force: true }); });
+      cy.get('input[aria-label="이름"]', { timeout: 10000 }).filter(':visible').should('have.value', '오토유저');
+      cy.wait(1000);
+    };
+    const box36940 = ($b, lb) => {
+      const inp = $b.find(`input[aria-label="${lb}"]`).filter((i, e) => vis36940(e))[0];
+      return inp ? { inp, box: Cypress.$(inp).closest('.v-input')[0] } : null;
+    };
+    const vals36940 = (bx) => (bx ? [...bx.box.querySelectorAll('.v-chip__content, .v-select__selection')].map((e) => e.innerText.replace(/close|cancel/g, '').trim()).filter(Boolean).concat(bx.inp.value ? [bx.inp.value] : []) : null);
+
+    // 1. 편집 화면에서 이메일 · IP 입력
+    open36940();
+    cy.get('body').then(($b) => {
+      R36940.입력칸 = $b.find('input').filter((i, e) => vis36940(e)).toArray().map((e) => e.getAttribute('aria-label') || '').filter(Boolean);
+      const em = box36940($b, '이메일');
+      const ip = box36940($b, 'IP');
+      R36940.이메일칸 = !!em;
+      R36940.IP칸 = !!ip;
+      R36940.입력전_이메일 = vals36940(em);
+      R36940.입력전_IP = vals36940(ip);
+      n36940();
+      if (em) { cy.wrap(em.inp).click({ force: true }).type(`${R36940.이메일값}{enter}`, { force: true }); cy.get('body').type('{esc}', { force: true }); }
+      if (ip) { cy.wrap(ip.inp).click({ force: true }).type(`${R36940.IP값}{enter}`, { force: true }); cy.get('body').type('{esc}', { force: true }); }
+    });
+    cy.wait(800);
+    cy.get('body').then(($b) => { R36940.저장전_이메일 = vals36940(box36940($b, '이메일')); R36940.저장전_IP = vals36940(box36940($b, 'IP')); n36940(); });
+    // 2. 저장 (요청에 값이 실렸는지 기록)
+    cy.intercept('POST', '**/manager-account').as('edit36940');
+    cy.get('.v-btn__content').filter(':visible').filter((i, e) => (e.innerText || '').trim() === '저장').last().click({ force: true });
+    cy.wait('@edit36940', { timeout: 20000 }).then((x) => {
+      const body = typeof x.request.body === 'string' ? x.request.body : JSON.stringify(x.request.body || '');
+      R36940.저장응답 = x.response && x.response.statusCode;
+      R36940.요청에이메일 = body.includes(R36940.이메일값);
+      R36940.요청에IP = body.includes(R36940.IP값);
+      n36940();
+    });
+    cy.wait(2500);
+    // 저장 뒤 목록으로 돌아오지 않았으면 취소로 나감
+    cy.get('body').then(($b) => {
+      if ($b.find('input[aria-label="이름"]').filter((i, e) => vis36940(e)).length) {
+        const x = $b.find('.v-btn__content').filter((i, e) => vis36940(e) && (e.innerText || '').trim() === '취소')[0];
+        if (x) { cy.wrap(x).click({ force: true }); cy.wait(1500); }
+      }
+    });
+    // 3. 다시 열어 값 확인
+    open36940();
+    cy.get('body').then(($b) => {
+      R36940.다시연_이메일 = vals36940(box36940($b, '이메일'));
+      R36940.다시연_IP = vals36940(box36940($b, 'IP'));
+      n36940();
+      const x = $b.find('.v-btn__content').filter((i, e) => vis36940(e) && (e.innerText || '').trim() === '취소')[0];
+      if (x) cy.wrap(x).click({ force: true });
+    });
+    cy.wait(1500);
+    // 4. 목록 행에도 이메일 · IP 가 보이는지 기록
+    cy.get('table').eq(1).then(($t) => {
+      const tr = $t.find('tr').filter((i, e) => (e.innerText || '').includes('AutoUser'))[0];
+      R36940.목록행 = tr ? tr.innerText.replace(/\s+/g, ' ').trim() : null;
+      n36940();
+    });
+
+    // ==========================================================
     // STEP : [관리자 계정] 신규 계정 데이터(AutoUser) 삭제 (클린업)
     // ==========================================================
     cy.log('🗑️ [관리자 계정] 신규 계정(AutoUser) 삭제 시작');
@@ -635,6 +706,14 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     });
 
     cy.log('🎉 테스트용 신규 계정(AutoUser) 삭제 성공!');
+
+    // [0036940 판정] AutoUser 삭제 뒤에 판정 (실패해도 임시 계정이 남지 않게)
+    cy.then(() => {
+      expect(R36940.이메일칸 && R36940.IP칸, `[0036940] 편집 화면에 이메일 · IP 입력칸 (찾은 칸: ${(R36940.입력칸 || []).join(', ')})`).to.eq(true);
+      expect(R36940.저장응답, '[0036940] 이메일 · IP 수정 저장 응답').to.eq(200);
+      expect((R36940.다시연_이메일 || []).join(' '), '[0036940] 저장 후 다시 연 이메일').to.include(R36940.이메일값);
+      expect((R36940.다시연_IP || []).join(' '), '[0036940] 저장 후 다시 연 IP').to.include(R36940.IP값);
+    });
 
     // ==========================================
     // [FINAL] 테스트 종료 및 메뉴 닫기
