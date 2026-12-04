@@ -118,18 +118,29 @@ describe('10_Depth_검출_URI 관리 일괄 등록_복합메뉴', () => {
       note('D10U_5a_요청전_기존행수', { 전체: seen.size, API상태: r.status, 본문앞: JSON.stringify(r.body).slice(0, 150), 서버저장시각: SERVER_SAVE_MS && new Date(SERVER_SAVE_MS).toISOString() });
     });
     const sent = {};
-    REQ_URIS.forEach((u) => {
+    // [12-04] 보내기를 함수로 — 3분 안에 접속 기록이 안 생기면 한 번 더 보냄 (12-03 19:4x Auto-PC 실패 : 오늘 최신 접속 기록이 19:00:39 에 멈춰 있었음 → 다음 회차 통과)
+    const sendReq = (round) => REQ_URIS.forEach((u) => {
       cy.task('crmFetch', { userId: 'user001', path: u, method: 'GET', maxBody: 0, headers: { test: KEY } }, { timeout: 90000, log: false })
-        .then((r) => { sent[u] = { status: r.status, error: r.error, login: r.login }; note('D10U_5_CRM', { at: new Date(sentAt).toISOString(), 요청: sent }); });
+        .then((r) => { sent[`${round}회차 ${u}`] = { status: r.status, error: r.error, login: r.login, 보낸시각: new Date().toISOString() }; note('D10U_5_CRM', { at: new Date(sentAt).toISOString(), 요청: sent }); });
     });
+    sendReq(1);
 
     // ---------- 4. 접속 기록 메뉴명 ----------
-    const poll = (left) => cy.request({ url: q, headers: AUTH, failOnStatusCode: false }).then((r) => {
+    const poll = (left, round = 1) => cy.request({ url: q, headers: AUTH, failOnStatusCode: false }).then((r) => {
       const rows = ((r.body && r.body.resultObject) || []).filter((x) => x.userAccount === 'user001' && REQ_URIS.includes(x.uri) && !seen.has(rowKey(x)) && (!SERVER_SAVE_MS || new Date(x.accessDate.replace(' ', 'T') + '+09:00').getTime() >= SERVER_SAVE_MS - 60000));
       const all = (r.body && r.body.resultObject) || [];
+      if (!rows.length && left <= 0 && round === 1) {
+        const latest = all.map((x) => x.accessDate).sort().slice(-1)[0] || '';
+        note('D10U_6a_재전송', { 이유: '3분 동안 헤더 요청의 접속 기록 없음', 오늘최신접속기록: latest, 전체행수: all.length });
+        cy.log(`⚠️ 헤더 요청 접속 기록이 3분 안에 안 생김 (오늘 최신 ${latest}) → 3건 다시 보내고 3분 더 기다림 (수집 지연 · Mantis 0039279 유사)`);
+        sendReq(2);
+        cy.wait(10000, { log: false });
+        poll(9, 2);
+        return;
+      }
       if (rows.length || left <= 0) {
         note('D10U_6_접속기록', { API상태: r.status, 전체행수: all.length, user001행수: all.filter((x) => x.userAccount === 'user001').length, 최신시각: all.map((x) => x.accessDate).sort().slice(-1)[0], 요청전기존행수: seen.size, 메뉴ID기대: MENU_ID, 행: rows.map((x) => ({ uri: x.uri, 시각: x.accessDate, 메뉴: x.menuName, menuId: x.menuId, 행위: x.actionType })) });
-        cy.then(() => expect(rows.length, `헤더 요청의 접속 기록 행 (최대 3분 대기) [전체 ${all.length}행, user001 ${all.filter((x) => x.userAccount === 'user001').length}행, 최신 ${all.map((x) => x.accessDate).sort().slice(-1)[0]}, 요청 전 기존 ${seen.size}행]`).to.be.greaterThan(0));
+        cy.then(() => expect(rows.length, `헤더 요청의 접속 기록 행 (${round}회차 · 회차마다 최대 3분 대기${round === 2 ? ' · 다시 보내도 안 생김 — 수집 지연/누락 · Mantis 0039279' : ''}) [전체 ${all.length}행, user001 ${all.filter((x) => x.userAccount === 'user001').length}행, 최신 ${all.map((x) => x.accessDate).sort().slice(-1)[0]}, 요청 전 기존 ${seen.size}행]`).to.be.greaterThan(0));
         // 접속 기록 API 행에는 새 메뉴의 menuName이 비어 올 수 있어(이름 캐시) 메뉴ID로 판정한다. menuName이 오면 이름도 함께 확인
         cy.then(() => {
           expect(MENU_ID, '등록된 복합 메뉴 menuId').to.be.a('number');
@@ -142,7 +153,7 @@ describe('10_Depth_검출_URI 관리 일괄 등록_복합메뉴', () => {
         return;
       }
       cy.wait(20000, { log: false });
-      poll(left - 1);
+      poll(left - 1, round);
     });
     poll(10);
   });
