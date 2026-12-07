@@ -651,6 +651,42 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     });
 
     // ==========================================================
+    // [2.9.10.0 !1525 · Mantis 38926] 관리자 IP 입력 형식 검증 — IPv4 가 아닌 값은 오류 안내 · 저장 안 됨 (AutoUser 로 확인 · 취소로 나감)
+    //   잘못된 값 : abc · 12345 · 999.1.1.1 · 10.10.58.0/24 · 10.10.58.*  → 「IPv4 형식에 맞게 입력해 주세요.」
+    //   기록 : cypress/probe/D14A_38926.json · 판정은 AutoUser 삭제 뒤
+    // ==========================================================
+    const R38926 = { 시각: new Date().toISOString(), 값별: {} };
+    const BAD_IPS = ['abc', '12345', '999.1.1.1', '10.10.58.0/24', '10.10.58.*'];
+    const ERR_IP = /IPv4\s*형식에\s*맞게/;
+    let saveReq38926 = 0;
+    cy.intercept('POST', '**/manager-account', (req) => { saveReq38926 += 1; }).as('save38926');
+    BAD_IPS.forEach((bad) => {
+      open36940();
+      cy.get('body').then(($b) => {
+        const ip = box36940($b, 'IP');
+        if (!ip) { R38926.값별[bad] = { IP칸: false }; return; }
+        cy.wrap(ip.inp).click({ force: true }).type(`${bad}{enter}`, { force: true });
+        cy.get('body').type('{esc}', { force: true });
+      });
+      cy.wait(800);
+      cy.then(() => { R38926.값별[bad] = R38926.값별[bad] || {}; R38926.값별[bad].저장전요청수 = saveReq38926; });
+      cy.get('.v-btn__content').filter(':visible').filter((i, e) => (e.innerText || '').trim() === '저장').last().click({ force: true });
+      cy.wait(2500);
+      cy.get('body').then(($b) => {
+        const txt = $b[0].innerText;
+        const r = R38926.값별[bad];
+        r.오류안내 = ERR_IP.test(txt);
+        r.칩에남음 = (vals36940(box36940($b, 'IP')) || []).some((v) => v.includes(bad));
+        r.저장요청 = saveReq38926 - r.저장전요청수;
+        r.편집화면유지 = $b.find('input[aria-label="이름"]').filter((i, e) => vis36940(e)).length > 0;
+        cy.writeFile('cypress/probe/D14A_38926.json', R38926, { log: false });
+        const x = $b.find('.v-btn__content').filter((i, e) => vis36940(e) && (e.innerText || '').trim() === '취소')[0];
+        if (x) cy.wrap(x).click({ force: true });
+      });
+      cy.wait(1500);
+    });
+
+    // ==========================================================
     // STEP : [관리자 계정] 신규 계정 데이터(AutoUser) 삭제 (클린업)
     // ==========================================================
     cy.log('🗑️ [관리자 계정] 신규 계정(AutoUser) 삭제 시작');
@@ -707,6 +743,15 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
 
     cy.log('🎉 테스트용 신규 계정(AutoUser) 삭제 성공!');
 
+    // [38926 판정] 잘못된 IP 는 오류 안내 + 저장 요청 없음
+    cy.then(() => {
+      BAD_IPS.forEach((bad) => {
+        const r = R38926.값별[bad] || {};
+        expect(r.IP칸 !== false, `[38926] 편집 화면 IP 칸 (${bad})`).to.eq(true);
+        expect(r.오류안내, `[38926] 잘못된 IP ${bad} → 「IPv4 형식에 맞게 입력해 주세요.」`).to.eq(true);
+        expect(r.저장요청, `[38926] 잘못된 IP ${bad} 는 저장 요청이 나가지 않음`).to.eq(0);
+      });
+    });
     // [0036940 판정] AutoUser 삭제 뒤에 판정 (실패해도 임시 계정이 남지 않게)
     cy.then(() => {
       expect(R36940.이메일칸 && R36940.IP칸, `[0036940] 편집 화면에 이메일 · IP 입력칸 (찾은 칸: ${(R36940.입력칸 || []).join(', ')})`).to.eq(true);

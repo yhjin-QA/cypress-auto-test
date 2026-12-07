@@ -1664,6 +1664,206 @@ cy.get('.v-dialog--active').within(() => {
       cy.log('✅ [2.9.9.0] !1441 요청별 행위 구분 규칙 확인 · 복원 완료');
     });
   }
+
+  // ==========================================
+  // [2.9.10.0] SQL 상세 창 첫 탭 (!1594-15 · Mantis 39183) · SQL 유형 「-1」 없음 (!1669 · 39278)
+  //            검색 조건 유지 (!1594-12 · 39254) — 다른 메뉴에 다녀와도 바꾼 시작일 · URI 가 그대로 · 「검색 조건 초기화」 뒤 기본값
+  //   조회 전용 · 기록 cypress/probe/D02S_관찰.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const R = { 시각: new Date().toISOString() };
+    const note = () => cy.writeFile('cypress/probe/D02S_관찰.json', R, { log: false });
+    const dlg = ($b) => $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+    const closeDlg = () => cy.get('body').then(($b) => {
+      const d = dlg($b);
+      if (!d.length) return;
+      const x = d.find('button, .v-btn').filter((i, e) => vis(e) && /^(닫기|확인)$/.test(tx(e)))[0] || d.find('i.v-icon').filter((i, e) => vis(e) && tx(e) === 'close')[0];
+      if (x) cy.wrap(x).click({ force: true }); else cy.get('body').type('{esc}', { force: true });
+      cy.wait(1200);
+    });
+    // 메뉴로 이동 (39254 는 메뉴 이동 · 복귀가 조건) — 로그인 직후 CSS chunk 로딩 오류로 화면이 안 바뀌면 한 번 더 메뉴로 시도
+    const goTotal = () => {
+      const viaMenu = () => {
+        cy.contains('button', '이력').click({ force: true });
+        cy.wait(1500);
+        cy.contains('.v-list__tile__title', '접속기록 이력').should('be.visible').click({ force: true });
+        cy.wait(3000);
+      };
+      viaMenu();
+      cy.get('body').then(($b) => {
+        if ($b.find('.tab-btn').filter((i, e) => vis(e) && /통합/.test(tx(e))).length) return;
+        R.메뉴재시도 = (R.메뉴재시도 || 0) + 1;
+        viaMenu();
+      });
+      cy.get('.tab-btn', { timeout: 20000 }).contains('통합').click({ force: true });
+      cy.wait(3000);
+    };
+    const pickStart1 = () => {
+      dateInputs().eq(0).find('.material-icons').contains('event').click({ force: true });
+      cy.wait(800);
+      cy.get('.v-date-picker-table').filter(':visible').contains('.v-btn__content', /^1일?$/).closest('.v-btn').click({ force: true });
+      cy.get('body').type('{esc}');
+      cy.wait(500);
+    };
+    const startVal = () => dateInputs().eq(0).find('input').first().invoke('val');
+
+    it('[2.9.10.0] SQL 상세 첫 탭 (!1594-15) · SQL 유형 -1 없음 (!1669) · 검색 조건 유지 (!1594-12)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+      goTotal();
+      // 기본값에서 시작
+      cy.get('body').then(($b) => { const r = $b.find('.v-btn__content').filter((i, e) => vis(e) && /검색 조건 초기화/.test(tx(e)))[0]; if (r) { cy.wrap(r).click({ force: true }); cy.wait(2500); } });
+      startVal().then((v) => { R.기본시작일 = v; note(); });
+
+      // ---------- 0. SQL 상세 (39183 · 39278) : 리눅스_배송관리 · 1월 1일~ 목록에서 「상세 접속기록 정보」 열의 SQL 단추 ----------
+      //   창 구조를 먼저 기록 (탭 글자 · 선택 탭 · 「SQL 유형」 값) — 구조 확인 뒤 판정
+      const mainTable = () => cy.get('table').filter((i, e) => vis(e) && !e.closest('.v-dialog') && e.querySelectorAll('thead th').length > 5).first();
+      const sqlBtns = () => mainTable().then(($t) => {
+        const di = $t.find('thead th').toArray().map(tx).findIndex((h) => /상세 접속기록/.test(h));
+        R.상세열 = di;
+        R.상세열단추 = [...new Set($t.find('tbody tr').toArray().flatMap((r) => [...(r.children[di] ? r.children[di].querySelectorAll('button, .v-btn') : [])].map(tx)))].slice(0, 20);
+        return di < 0 ? [] : $t.find('tbody tr').toArray().map((r) => r.children[di]).flatMap((c) => (c ? [...c.querySelectorAll('button, .v-btn')] : [])).filter((b) => vis(b) && /SQL/i.test(tx(b)));
+      });
+      const readSql = (k) => cy.get('body').then(($b) => {
+        const d = dlg($b);
+        const all = d.find('[role="tab"], .v-tabs__item, .tab-title, .tab-btn, [class*="tab"]').filter((i, e) => vis(e) && e.children.length <= 3).toArray();
+        // 「SQL < 1 >」「SQL < 2 >」 탭 — v-tabs 항목이 있으면 그것만, 없으면 글자 기준(겉 div 중복 제거)
+        const reTab = /^SQL\s*<\s*\d+\s*>$/;
+        let sqlTabs = d.find('.v-tabs__item, [role="tab"]').filter((i, e) => vis(e) && reTab.test(tx(e))).toArray();
+        if (!sqlTabs.length) sqlTabs = all.filter((e) => reTab.test(tx(e)) && !all.some((o) => o !== e && e.contains(o) && reTab.test(tx(o))));
+        const actOf = (e) => [e, ...e.querySelectorAll('*'), e.parentElement].some((x) => x && (/active|selected/.test(String(x.className)) || x.getAttribute('aria-selected') === 'true'));
+        const act = sqlTabs.find(actOf);
+        const cells = d.find('th, td, .v-list__tile__title, label, span, div').filter((i, e) => vis(e) && e.children.length === 0 && /^SQL\s*유형$/.test(tx(e))).toArray();
+        let 유형 = null;
+        if (cells[0]) { const c = cells[0].closest('th, td') || cells[0]; const n = c.nextElementSibling || (c.parentElement && c.parentElement.nextElementSibling); 유형 = n ? tx(n) : null; }
+        // 실행 쿼리 본문 : monaco 줄이 있으면 그것, 없으면 창 글자에서 「실행 쿼리」~「출력 결과 값」 사이
+        let ed = d.find('.monaco-editor .view-line').toArray().map(tx).join(' ').trim();
+        if (!ed && d.length) ed = ((tx(d[0]).match(/실행 쿼리\s*(.*?)\s*출력 결과 값/) || [])[1] || '').trim();
+        R[`SQL창${k}`] = {
+          탭글자: [...new Set(all.map(tx))].filter((t) => t.length < 40).slice(0, 10), SQL탭수: sqlTabs.length, 첫탭: sqlTabs[0] ? tx(sqlTabs[0]) : null,
+          선택탭: act ? tx(act) : null, 선택탭클래스: sqlTabs.slice(0, 3).map((e) => `${e.tagName}.${e.className}|${e.parentElement ? e.parentElement.className : ''}`),
+          SQL유형: 유형, 본문길이: ed.length, 본문앞: ed.slice(0, 80),
+        };
+        note();
+        return cy.wrap(sqlTabs, { log: false });
+      });
+      // SQL 이력은 .22 리눅스_배송관리(Depth_Test_20260806 · /uat/uia/actionLogin.do 등)에만 있고 매일 생기지 않음
+      //   → SQL 확인 구간만 시작일 올해 1월 1일 · 업무시스템 리눅스_배송관리로 검색 (끝나면 검색 조건 초기화)
+      dateInputs().eq(0).find('.material-icons').contains('event').click({ force: true });
+      cy.wait(1000);
+      cy.get('.menuable__content__active').find('.v-date-picker-header__value button').click({ force: true });
+      cy.get('.v-date-picker-table--month').filter(':visible').contains(/^1월$/).click({ force: true });
+      cy.get('.v-date-picker-table').filter(':visible').contains('.v-btn__content', /^1일?$/).closest('.v-btn').click({ force: true });
+      cy.get('body').type('{esc}');
+      cy.wait(500);
+      cy.get('input[aria-label="업무시스템"]').filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
+      cy.wait(1000);
+      cy.get('.v-list__tile__title').contains('리눅스_배송관리').scrollIntoView().closest('.v-list__tile').click({ force: true });
+      cy.get('body').type('{esc}');
+      cy.wait(500);
+      startVal().then((v) => { R.SQL검색시작일 = v; note(); });
+      cy.intercept('GET', /\/api\/v1\/access-log\?/).as('D02S_l0');
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+      cy.wait('@D02S_l0', { timeout: 30000 });
+      cy.wait(3000);
+      const nextPage = () => cy.get('.list-pager-center button').filter((i, e) => vis(e) && !e.closest('.v-dialog') && /chevron_right/.test(tx(e))).last().click({ force: true });
+      const findSqlPage = (pg) => sqlBtns().then((got) => {
+        R.SQL찾은쪽 = pg;
+        if ((got && got.length) || pg >= 5) return;
+        cy.intercept('GET', /\/api\/v1\/access-log\?/).as(`D02S_p${pg}`);
+        nextPage();
+        cy.wait(`@D02S_p${pg}`, { timeout: 30000 });
+        cy.wait(2500);
+        findSqlPage(pg + 1);
+      });
+      findSqlPage(1);
+      sqlBtns().then((got) => {
+        // Cypress 가 요소 배열을 jQuery 로 바꿔 넘기므로 평범한 배열로 되돌림 (jQuery.map 은 인자 순서가 달라 JSON 기록이 깨짐)
+        const btns = Array.from(got || []);
+        R.SQL단추수 = btns.length;
+        R.SQL단추글자 = btns.slice(0, 5).map(tx);
+        note();
+        if (btns.length < 1) return;
+        // 창을 닫으면 목록이 다시 그려져 앞서 잡은 단추가 떨어져 나감 → 열 때마다 i 번째 SQL 단추를 다시 찾음
+        const openSql = (i) => {
+          sqlBtns().then((g) => { const arr = Array.from(g || []); cy.wrap(arr[Math.min(i, arr.length - 1)]).click({ force: true }); });
+          cy.wait(3000);
+          cy.get('body').then(($b) => { const t = dlg($b).find('span.tab-title, .tab-title').filter((k, e) => vis(e) && /^SQL$/.test(tx(e)))[0]; if (t) { cy.wrap(t).click({ force: true }); cy.wait(1500); } });
+        };
+        openSql(0);
+        readSql(1).then((tabs) => {
+          if (tabs.length > 1) { cy.wrap(tabs[tabs.length - 1]).click({ force: true }); cy.wait(1500); R.끝탭선택 = tx(tabs[tabs.length - 1]); note(); readSql('1끝'); }
+        });
+        closeDlg();
+        openSql(1);
+        readSql(2);
+        closeDlg();
+        openSql(0);
+        readSql(3);
+        closeDlg();
+      });
+
+      // SQL 구간 조건 되돌림
+      cy.get('.v-btn__content').filter((i, e) => vis(e) && /검색 조건 초기화/.test(tx(e))).first().click({ force: true });
+      cy.wait(2500);
+
+      // ---------- 1. 검색 조건 유지 (39254) : 시작일 이번 달 1일 · URI /crm 으로 검색 → 현황 다녀오기 → 그대로 ----------
+      pickStart1();
+      cy.get('input[aria-label="URI 주소"]').filter(':visible').clear({ force: true }).type('/crm', { force: true }).blur({ force: true });
+      cy.wait(800);
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+      cy.wait(4000);
+      startVal().then((v) => { R.바꾼시작일 = v; });
+      cy.get('input[aria-label="URI 주소"]').filter(':visible').invoke('val').then((v) => { R.바꾼URI = v; note(); });
+      cy.contains('button', '현황').click({ force: true });
+      cy.wait(3000);
+      goTotal();
+      startVal().then((v) => { R.복귀시작일 = v; });
+      // 저장 조건 복원은 목록을 불러온 뒤 칸을 채우므로 늦게 들어올 수 있음 → 최대 15초 대기 (값이 끝내 비면 빈 값으로 기록)
+      {
+        let t0 = 0;
+        cy.then(() => { t0 = Date.now(); });
+        const readUri = () => cy.get('input[aria-label="URI 주소"]').filter(':visible').invoke('val').then((v) => {
+          if (!v && Date.now() - t0 < 15000) { cy.wait(1000); return readUri(); }
+          R.복귀URI = v; R.복귀URI_대기ms = Date.now() - t0; note();
+        });
+        readUri();
+      }
+
+      // ---------- 3. 검색 조건 초기화 → 기본값 · 다녀와도 기본값 ----------
+      cy.get('.v-btn__content').filter((i, e) => vis(e) && /검색 조건 초기화/.test(tx(e))).first().click({ force: true });
+      cy.wait(2500);
+      startVal().then((v) => { R.초기화시작일 = v; });
+      cy.get('input[aria-label="URI 주소"]').filter(':visible').invoke('val').then((v) => { R.초기화URI = v; note(); });
+      cy.contains('button', '현황').click({ force: true });
+      cy.wait(3000);
+      goTotal();
+      startVal().then((v) => { R.초기화뒤복귀시작일 = v; note(); });
+
+      // ---------- 판정 ----------
+      cy.then(() => {
+        expect(R.바꾼시작일, '시작일을 이번 달 1일로 바꿈').to.match(/^\d{4}-\d{2}-01/);
+        expect(R.복귀시작일, '[39254] 다른 메뉴에 다녀온 뒤 바꾼 시작일 유지').to.eq(R.바꾼시작일);
+        expect(R.초기화URI || '', '[39210] 검색 조건 초기화 뒤 URI 비움').to.eq('');
+        expect(R.초기화시작일, '[39210] 검색 조건 초기화 뒤 시작일 = 기본값').to.eq(R.기본시작일);
+        expect(R.초기화뒤복귀시작일, '[39210] 초기화 뒤 다녀와도 기본값').to.eq(R.기본시작일);
+        if (!R.SQL단추수) { cy.log(`ℹ️ 리눅스_배송관리 1월~ 목록 5쪽까지 SQL 단추 없음 — SQL 창 확인 생략`); return; }
+        [1, 2, 3].forEach((k) => {
+          const w = R[`SQL창${k}`];
+          if (!w) return;
+          expect(w.SQL유형, `[39278] SQL 창 ${k} SQL 유형이 -1 아님`).not.to.eq('-1');
+          expect(w.본문길이, `[39183] SQL 창 ${k} 본문 표시`).to.be.greaterThan(0);
+          if (w.SQL탭수 > 1 && w.선택탭) expect(w.선택탭, `[39183] SQL 창 ${k}번째 열 때 첫 탭 선택`).to.eq(w.첫탭);
+        });
+      });
+      cy.then(() => {
+        expect(R.복귀URI, '[39254] 다른 메뉴에 다녀온 뒤 URI 조건 유지').to.eq('/crm');
+      });
+    });
+  }
 });  
 
 //코드마지막

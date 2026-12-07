@@ -226,6 +226,64 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     cy.get('th').filter(':visible').contains('결과').should('be.visible');
     cy.log('✅ 설정 - 관리자 - [운영 이력] 출력 확인 완료');
 
+    // ===================================================
+    // [2.9.10.0 !1579 · Mantis 38935 · 38736 · 38737] 운영 이력 첫 진입 쪽 표시 · 엑셀 로그인 실패 표시 · 시스템 기록 포함
+    //   기록 : cypress/probe/D14OL_1579.json · 엑셀은 판정 전 기간(기본 1주) · 검색 대상 「전체」 · 관리자 비움
+    // ===================================================
+    {
+      const XLSX = require('xlsx');
+      const R = { 시각: new Date().toISOString() };
+      const n1579 = () => cy.writeFile('cypress/probe/D14OL_1579.json', R, { log: false });
+      const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+      const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+      // 1) 38935 : 첫 진입 하단 「1-25 / N」 (N > 0) · 다음 쪽 이동
+      cy.get('.list-pager-info', { timeout: 20000 }).filter(':visible').first().should(($i) => {
+        expect(tx($i[0]), '[38935] 운영 이력 첫 진입 쪽 표시').to.match(/^1\s*-\s*\d+\s*\/\s*[1-9]\d*$/);
+      }).then(($i) => {
+        const m = tx($i[0]).match(/^1\s*-\s*(\d+)\s*\/\s*(\d+)$/);
+        R.첫진입 = tx($i[0]);
+        n1579();
+        if (Number(m[2]) > Number(m[1])) {
+          cy.get('.list-pager-center button').filter(':visible').last().click({ force: true });
+          cy.get('.list-pager-info').filter(':visible').first().should(($j) => expect(tx($j[0]), '[38935] 다음 쪽 이동').to.match(new RegExp(`^${Number(m[1]) + 1}\\s*-`)));
+          cy.then(() => { R.다음쪽 = tx(Cypress.$('.list-pager-info:visible')[0]); n1579(); });
+        }
+      });
+      // 2) 검색 대상 「전체」 로 검색 → 화면 첫 쪽 기록
+      cy.get('input[aria-label="검색 대상"]').filter(':visible').click({ force: true });
+      cy.wait(500);
+      cy.get('.v-menu__content:visible').contains('.v-list__tile__title', /^\s*전체\s*$/).click({ force: true });
+      cy.get('body').type('{esc}');
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+      cy.wait(3000);
+      cy.get('body').then(($b) => {
+        const head = $b.find('thead th').filter((i, e) => vis(e)).toArray().map((e) => tx(e).replace(/arrow_(upward|downward)/g, '').trim());
+        const rows = $b.find('tbody tr').filter((i, e) => vis(e) && e.querySelectorAll('td').length > 3).toArray().map((r) => [...r.querySelectorAll('td')].map(tx));
+        const iWho = head.indexOf('발생자');
+        R.화면_머리 = head;
+        R.화면_시스템행 = rows.filter((r) => !r[iWho] || /^system/i.test(r[iWho])).length;
+        R.화면_행수 = rows.length;
+        R.화면_전체 = Number((tx($b.find('.list-pager-info').filter((i, e) => vis(e))[0]).match(/\/\s*(\d+)/) || [])[1] || 0);
+        n1579();
+      });
+      // 3) 엑셀 다운로드 요청 — 바로 내려오지 않고 「내부 파일 다운로드」에서 만들어짐 (12-07 확인 : 확인 창 「내부 파일 다운로드에서 생성한 파일을 확인 및 다운로드가 가능합니다.」)
+      //    → 여기서는 요청만, 파일 받기 · 판정은 스펙 끝(내부 파일 다운로드 화면)에서
+      cy.get('.v-btn__content').filter(':visible').filter((i, e) => /엑셀\s*다운로드/.test(tx(e))).first().click({ force: true });
+      cy.wait(1500);
+      cy.get('body').then(($b) => {
+        const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+        R.엑셀창 = d.length ? tx(d[0]).slice(0, 200) : null;
+        R.엑셀요청시각 = Date.now();
+        n1579();
+        if (d.length) {
+          const ok = d.find('button, .v-btn').filter((i, e) => vis(e) && /^(확인|저장|다운로드)$/.test(tx(e)))[0];
+          if (ok) cy.wrap(ok).click({ force: true });
+        }
+      });
+      cy.wait(1500);
+      cy.wrap(R, { log: false }).as('R1579');
+    }
+
 
     // ===================================================
     // Case1 : 계정관리 관리차 추가에 대한 운영이력 조회확인
@@ -443,6 +501,104 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     // ==========================================
     // [FINAL] 테스트 종료 및 메뉴 닫기
     // ==========================================
+    // ===================================================
+    // [!1579 · 38736 · 38737] 운영 이력 엑셀 — 관리 > 내부 파일 다운로드에서 방금 만든 파일을 받아 읽음
+    // ===================================================
+    cy.get('@R1579').then((R) => {
+      const XLSX = require('xlsx');
+      const n1579 = () => cy.writeFile('cypress/probe/D14OL_1579.json', R, { log: false });
+      const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+      const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+      const p2 = (x) => String(x).padStart(2, '0');
+      const kst = (ms) => { const d = new Date(ms + 9 * 3600e3); return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`; };
+      const since = kst((R.엑셀요청시각 || Date.now()) - 120000);
+      cy.contains('button.side-menu', '관리').click({ force: true });
+      cy.wait(1000);
+      cy.contains('.v-list__tile__title', '내부 파일 다운로드').click({ force: true });
+      cy.wait(3000);
+      cy.get('.v-btn__content').filter(':visible').contains('생성된 파일 목록 조회 / 다운로드').last().click({ force: true });
+      cy.wait(2500);
+      // 요청 시각 이후 시작된 · 「완료」 · 보고서가 아닌 행 (최대 2분)
+      const findRow = (n = 0) => {
+        cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+        cy.wait(3000);
+        return cy.get('body').then(($b) => {
+          const rows = $b.find('tbody tr').filter((i, e) => vis(e) && e.querySelectorAll('td').length > 3).toArray();
+          const hit = rows.find((r) => { const t = tx(r); const st = (t.match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/) || [''])[0]; return st >= since && /완료/.test(t) && !/보고서/.test(t); });
+          R.내부목록_앞행 = rows.slice(0, 3).map((r) => tx(r).slice(0, 160));
+          if (hit || n >= 12) { R.내부파일행 = hit ? tx(hit).slice(0, 200) : null; n1579(); return cy.wrap(hit || null, { log: false }); }
+          cy.wait(10000, { log: false });
+          return findRow(n + 1);
+        });
+      };
+      let BEFORE = [];
+      findRow().then((h) => {
+        const hit = h && h.jquery ? h[0] : h;
+        if (!hit) return;
+        // [12-07] 내부 파일은 생성이 끝나면 자동으로 내려받아짐 → 행의 파일 이름이 이미 다운로드 폴더에 있으면 그것을 쓰고, 없을 때만 눌러서 받음
+        const fname = (tx(hit).match(/[\w.-]+\.(zip|xlsx?)/i) || [''])[0];
+        R.내부파일명 = fname;
+        cy.task('readDirectory', 'cypress/downloads').then((f0) => {
+          if (fname && f0.includes(fname)) { BEFORE = f0.filter((x) => x !== fname); return; }
+          BEFORE = f0;
+          cy.wrap(hit.querySelector('a.font-weight-bold') || hit.querySelector('a') || hit).click({ force: true });
+        });
+        const waitX = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
+          const nw = fs.filter((f) => !BEFORE.includes(f) && !/\.(crdownload|tmp)$/.test(f));
+          if (nw.length || n >= 12) return nw;
+          cy.wait(5000, { log: false });
+          return waitX(n + 1);
+        });
+        cy.wait(3000);
+        waitX().then((nw) => {
+          R.엑셀파일 = nw;
+          n1579();
+          // [12-07] 내부 파일은 zip(work-history-*.zip) 안에 엑셀이 들어 있음 → SheetJS 의 CFB 로 zip 을 열어 안의 xlsx 를 읽음
+          const x = nw.find((f) => /\.(xlsx?|zip)$/i.test(f));
+          if (!x) return;
+          cy.readFile(`cypress/downloads/${x}`, null).then((buf) => {
+            let data = new Uint8Array(buf);
+            if (/\.zip$/i.test(x)) {
+              const z = XLSX.CFB.read(data, { type: 'array' });
+              const ents = z.FullPaths.map((p, i) => ({ p, e: z.FileIndex[i] })).filter((o) => /\.xlsx?$/i.test(o.p) && o.e && o.e.content);
+              R.zip안 = z.FullPaths.filter((q) => !q.endsWith('/'));
+              n1579();
+              if (!ents.length) return;
+              data = ents[0].e.content;
+            }
+            const wb = XLSX.read(data, { type: 'array' });
+            const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+            const hi = aoa.findIndex((r) => r.includes('발생자') && r.includes('결과'));
+            const head = aoa[hi] || [];
+            const rows = aoa.slice(hi + 1).filter((r) => r.some((c) => String(c).trim()));
+            const c = (k) => head.indexOf(k);
+            const fails = rows.filter((r) => /로그인/.test(String(r[c('이벤트')])) && !/^성공$/.test(String(r[c('결과')]).trim()));
+            R.엑셀_머리 = head;
+            R.엑셀_행수 = rows.length;
+            R.엑셀_로그인실패수 = fails.length;
+            R.엑셀_로그인실패 = fails.slice(0, 5).map((r) => ({ 결과: r[c('결과')], 설명: r[c('설명')] }));
+            R.엑셀_시스템행 = rows.filter((r) => !String(r[c('발생자')]).trim() || /^system/i.test(String(r[c('발생자')]))).length;
+            n1579();
+          });
+        });
+      });
+      cy.then(() => {
+        expect(R.내부파일행, `[1579] 내부 파일 다운로드에 운영 이력 엑셀 생성 (${since} 이후 · 완료) — 앞 행: ${(R.내부목록_앞행 || []).join(' / ')}`).to.be.a('string');
+        expect((R.엑셀파일 || []).some((f) => /\.(xlsx?|zip)$/i.test(f)), `[1579] 운영 이력 엑셀 파일 내려받음 (${(R.엑셀파일 || []).join(', ') || '없음'})`).to.eq(true);
+        expect(R.엑셀_행수, `[1579] 엑셀(zip 안 ${(R.zip안 || []).join(', ')}) 데이터 행`).to.be.greaterThan(0);
+        // [12-07 확인] 엑셀 11,524행 = 화면 「/ 11524」 · 시스템 기록(인사 연동 등) 35행 포함 — 검색 뒤 엑셀 생성 사이에 새 이력이 생길 수 있어 +50 까지 허용
+        if (R.화면_전체) expect(R.엑셀_행수, `[1579] 엑셀 행 수 = 화면 전체 건수 ${R.화면_전체} (생성 사이 증가분 50 까지 허용)`).to.be.within(R.화면_전체, R.화면_전체 + 50);
+        if (R.엑셀_로그인실패수) {
+          R.엑셀_로그인실패.forEach((f) => {
+            expect(String(f.결과), '[38736] 엑셀 로그인 실패 행의 결과 = 실패 (「파일 다운로드」 아님)').to.eq('실패');
+            expect(String(f.설명), '[38736] 엑셀 로그인 실패 설명이 영문 키(passwordChange 등)가 아님').not.to.match(/^[a-z]+[A-Z][A-Za-z]*$/);
+          });
+        } else cy.log('ℹ️ [38736] 기간 안 로그인 실패 없음 — 기록만');
+        if (R.화면_시스템행 > 0) expect(R.엑셀_시스템행, '[38737] 화면에 있는 시스템 기록이 엑셀에도 포함').to.be.greaterThan(0);
+        else cy.log(`ℹ️ [38737] 화면 첫 쪽에 시스템 기록 없음 — 기록만 (엑셀 시스템 기록 ${R.엑셀_시스템행})`);
+      });
+    });
+
     cy.log('🎉 설정 - 관리자 - [운영 이력] 테스트 시나리오 성공적으로 완료!');
     cy.get('body').type('{esc}');
     cy.get('body').click('center', { force: true });

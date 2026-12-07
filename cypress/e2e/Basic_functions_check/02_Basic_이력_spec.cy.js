@@ -296,6 +296,98 @@ describe('로그캐치 사이트 테스트', () => {
 
     cy.log('✅ 이력 - 파일 다운로드 탭 진입 및 데이터 출력 확인 완료!');
 
+    // ==========================================
+    // [2.9.10.0 !1578 · Mantis 38746] 파일 다운로드 목록 응답에 개인정보 원문이 없어야 함 (암호문만 · 복호화는 상세 팝업에서)
+    // [2.9.10.0 !1515 · Mantis 38878 · 38882] 처리 열 ⚙ → 「개인정보 사용 내역」 팝업 (유형 체크박스 · 「개인정보 식별 값」 표 · 마스킹 해제 단추)
+    //   기간 1월 20일 ~ 오늘 (파일 다운로드 이력이 있도록) · 조회 전용 (마스킹 해제는 누르지 않음) · 기록 cypress/probe/B02F_1578.json
+    // ==========================================
+    {
+      const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+      const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+      const R = { 시각: new Date().toISOString() };
+      const nF = () => cy.writeFile('cypress/probe/B02F_1578.json', R, { log: false });
+      const PLAIN = /@[\w-]+\.|^\d{2,3}-\d{3,4}-\d{4}$|^\d{6}-?[1-4]\d{6}$|^\d{4}-\d{4}-\d{4}-\d{4}$/;
+      const collect = (o, out = []) => { if (Array.isArray(o)) o.forEach((x) => collect(x, out)); else if (o && typeof o === 'object') Object.keys(o).forEach((k) => { if (/privacyValue/i.test(k)) out.push(o[k]); else collect(o[k], out); }); return out; };
+      const flat = (a, out = []) => { (Array.isArray(a) ? a : [a]).forEach((x) => { if (Array.isArray(x)) flat(x, out); else if (x && typeof x === 'object') Object.values(x).forEach((v) => flat(v, out)); else if (x !== null && x !== undefined) out.push(String(x)); }); return out; };
+      cy.intercept({ url: /log-file-download/ }).as('B02F_list');
+      // 시작일 1월 20일
+      dateInputs().eq(0).find('.material-icons').contains('event').click({ force: true });
+      cy.wait(800);
+      cy.get('.menuable__content__active').find('.v-date-picker-header__value button').click({ force: true });
+      cy.get('.v-date-picker-table--month').filter(':visible').contains('1월').click({ force: true });
+      cy.get('.v-date-picker-table').filter(':visible').contains('.v-btn__content', '20일').closest('.v-btn').click({ force: true });
+      cy.get('body').type('{esc}');
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+      cy.wait('@B02F_list', { timeout: 30000 }).then((x) => {
+        const vals = flat(collect(x.response && x.response.body));
+        R.응답상태 = x.response && x.response.statusCode;
+        R.개인정보값수 = vals.length;
+        R.값예시 = vals.slice(0, 5).map((v) => v.slice(0, 40));
+        R.원문으로보이는값 = vals.filter((v) => PLAIN.test(v.trim())).slice(0, 5);
+        nF();
+      });
+      cy.wait(2500);
+      // [12-07 실행 확인] 처리 열 ⚙ 는 통합 탭과 같이 「검출 내역」 팝업(오탐/확정 · 키워드 · 불용 데이터)을 엶
+      //   「개인정보 사용 내역」 팝업은 「개인정보 상세」 열의 단추로 엶 → 두 가지를 따로 확인
+      const closeDlg = () => cy.get('body').then(($b) => {
+        const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+        if (!d.length) return;
+        const x = d.find('button, .v-btn').filter((i, e) => vis(e) && /^(닫기|확인)$/.test(tx(e)))[0] || d.find('i.v-icon').filter((i, e) => vis(e) && tx(e) === 'close')[0];
+        if (x) cy.wrap(x).click({ force: true }); else cy.get('body').type('{esc}', { force: true });
+        cy.wait(1200);
+      });
+      cy.get('body').then(($b) => {
+        const head = $b.find('thead th').filter((i, e) => vis(e)).toArray().map((e) => tx(e).replace(/arrow_(upward|downward)/g, '').trim());
+        const iDet = head.findIndex((h) => h === '개인정보 상세');
+        const rows = $b.find('tbody tr').filter((i, e) => vis(e) && e.querySelectorAll('td').length > 5).toArray();
+        R.화면행수 = rows.length;
+        R.머리 = head;
+        const gear = rows.map((r) => r.querySelector('i.g.g-IConfig, i.g-IConfig')).find(Boolean);
+        const detBtn = iDet >= 0 ? rows.map((r) => r.children[iDet] && r.children[iDet].querySelector('button, .v-btn, a')).find(Boolean) : null;
+        R.처리아이콘 = !!gear;
+        R.상세단추 = detBtn ? tx(detBtn) : null;
+        nF();
+        if (gear) {
+          cy.wrap(gear).click({ force: true });
+          cy.wait(3000);
+          cy.get('body').then(($b2) => {
+            const d = $b2.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+            const t = d.length ? tx(d[0]) : '';
+            R.처리팝업_검출내역 = /검출 내역/.test(t) && /오탐\/확정/.test(t);
+            nF();
+          });
+          closeDlg();
+        }
+        if (detBtn) {
+          cy.wrap(detBtn).click({ force: true });
+          cy.wait(3000);
+          cy.get('body').then(($b3) => {
+            const d = $b3.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+            const t = d.length ? tx(d[0]) : '';
+            R.팝업제목_개인정보사용내역 = /개인정보 사용 내역/.test(t);
+            R.팝업_유형체크박스 = d.find('input[type="checkbox"]').length;
+            R.팝업_식별값열 = /개인정보 식별 값/.test(t);
+            R.팝업_마스킹해제 = d.find('button, .v-btn').filter((i, e) => /마스킹\s*해제/.test(tx(e))).length > 0;
+            R.팝업글자 = t.slice(0, 300);
+            nF();
+          });
+          closeDlg();
+        }
+      });
+      cy.then(() => {
+        expect(R.응답상태, '[1578] 파일 다운로드 목록 응답').to.eq(200);
+        expect(R.원문으로보이는값, `[38746] 파일 다운로드 목록 응답에 개인정보 원문 없음 (값 ${R.개인정보값수}개)`).to.deep.eq([]);
+        if (!R.화면행수) { cy.log('ℹ️ 파일 다운로드 이력 없음 — 팝업 확인 생략'); return; }
+        expect(R.처리아이콘, '[38878] 처리 열 ⚙ 아이콘').to.eq(true);
+        expect(R.처리팝업_검출내역, '[38878] 처리 열 ⚙ → 「검출 내역」 팝업 (통합 탭과 같은 동작)').to.eq(true);
+        expect(R.상세단추, '[38882] 「개인정보 상세」 열 단추').to.be.a('string');
+        expect(R.팝업제목_개인정보사용내역, '[38882] ⚙ → 「개인정보 사용 내역」 팝업').to.eq(true);
+        expect(R.팝업_유형체크박스, '[38882] 개인정보 유형 상세 선택 체크박스').to.be.greaterThan(0);
+        expect(R.팝업_식별값열, '[38882] 표 열 「개인정보 식별 값」').to.eq(true);
+        expect(R.팝업_마스킹해제, '[38882] 마스킹 해제 단추').to.eq(true);
+      });
+    }
+
 
  // ==========================================
 // 기간 - "기간" input 클릭하여 달력 오픈 (한 달 전 날짜 동적 지정)
