@@ -728,6 +728,146 @@ cy.log('✅ 업무 시스템 별 탭 진입 및 데이터 출력 확인 완료!'
 
 
   });
+
+  // ==========================================
+  // [2.9.10.0] 현황 상세 목록 쪽 크기 (!1533-6 · !1594-22 · Mantis 39126)
+  //   카드(개인정보 사용량 · 이상행위 발생 건수) 클릭 → 하단 표 첫 쪽 행 수 = 하단 「1-25 / N」 · 쪽 크기 25
+  //   쪽 크기 10 → 1쪽 · 2쪽 모두 10건씩 (N 이 모자라면 남은 만큼) · 부서 별 · 업무 시스템 별 탭도 같은 확인
+  //   조회 전용 · 기록 cypress/probe/D03P_39126.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const R = { 시각: new Date().toISOString(), 확인: [] };
+    const note = () => cy.writeFile('cypress/probe/D03P_39126.json', R, { log: false });
+    const reInfo = /(\d+)\s*-\s*(\d+)\s*(?:\/|of)\s*([\d,]+)/;
+
+    // 하단 표 = 보이는 쪽 표시(.list-pager)가 있는 영역의 표
+    const readList = () => cy.get('body').then(($b) => {
+      const pager = $b.find('.list-pager').filter((i, e) => vis(e) && !e.closest('.v-dialog')).last()[0];
+      if (!pager) return { 없음: true };
+      let box = pager.parentElement;
+      while (box && !box.querySelector('table')) box = box.parentElement;
+      const tbl = box ? [...box.querySelectorAll('table')].filter(vis).pop() : null;
+      const rows = tbl ? [...tbl.querySelectorAll('tbody tr')].filter((r) => vis(r) && r.querySelectorAll('td').length > 1) : [];
+      const info = tx(pager.querySelector('.list-pager-info'));
+      const sz = tx(pager.querySelector('.list-pager-size .v-select__selection, .list-pager-size .v-select__selections'));
+      const m = info.match(reInfo);
+      return { 행수: rows.length, 표시: info, 쪽크기: sz, 시작: m ? +m[1] : null, 끝: m ? +m[2] : null, 전체: m ? +m[3].replace(/,/g, '') : null };
+    });
+    const setSize = (n) => cy.get('body').then(($b) => {
+      const sz = $b.find('.list-pager .list-pager-size').filter((i, e) => vis(e) && !e.closest('.v-dialog')).last()[0];
+      cy.wrap(sz).find('.v-select__slot, .v-input__slot').first().click({ force: true });
+      cy.wait(800);
+      cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title').filter((i, e) => tx(e) === String(n)).first().click({ force: true });
+      cy.wait(2500);
+    });
+    const nextPage = () => cy.get('.list-pager-center button').filter((i, e) => vis(e) && !e.closest('.v-dialog') && /chevron_right/.test(tx(e))).last().click({ force: true });
+    const pickJan20 = () => {
+      cy.get('.v-input__icon--prepend-inner i.material-icons').filter((i, e) => vis(e) && tx(e) === 'event').first().click({ force: true });
+      cy.wait(800);
+      cy.get('.menuable__content__active').find('.v-date-picker-header__value button').click({ force: true });
+      cy.get('.menuable__content__active').find('.v-date-picker-table--month').contains(/^1월$/).click({ force: true });
+      cy.get('.menuable__content__active').find('.v-date-picker-table').contains('.v-btn__content', /^20일?$/).closest('.v-btn').click({ force: true });
+      cy.get('body').type('{esc}');
+      cy.wait(500);
+    };
+    const checkCard = (tab, card) => {
+      const r = { 탭: tab, 카드: card };
+      R.확인.push(r);
+      cy.get('body').then(($b) => {
+        const c = $b.find('.v-card').filter((i, e) => vis(e) && tx(e).includes(card)).first();
+        r.카드값 = c.length ? tx(c.find('b')[0]) : null;
+        if (c.length) cy.wrap(c.find('b')[0] || c[0]).click({ force: true });
+      });
+      cy.wait(3000);
+      readList().then((v) => { r.첫쪽 = v; note(); });
+      cy.then(() => {
+        if (!r.첫쪽 || r.첫쪽.없음 || !r.첫쪽.전체) return;
+        setSize(10);
+        readList().then((v) => { r.크기10_1쪽 = v; note(); });
+        cy.then(() => {
+          if (r.첫쪽.전체 <= 10) return;
+          nextPage();
+          cy.wait(2500);
+          readList().then((v) => { r.크기10_2쪽 = v; note(); });
+        });
+        // 다음 카드를 위해 25 로 되돌림
+        setSize(25);
+      });
+    };
+    // 검색 · 필수 조건 알림(「업무시스템을 선택해 주세요」 등)이 뜨면 글자를 남기고 닫음
+    const search = (tab) => {
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+      cy.wait(4000);
+      cy.get('body').then(($b) => {
+        const d = $b.find('.v-dialog--active').filter((i, e) => vis(e) && /알림/.test(tx(e))).last();
+        if (!d.length) return;
+        R[`알림_${tab}`] = tx(d[0]).slice(0, 120);
+        note();
+        const ok = d.find('button, .v-btn').filter((i, e) => vis(e) && /^확인$/.test(tx(e)))[0];
+        if (ok) cy.wrap(ok).click({ force: true });
+        cy.wait(800);
+      });
+    };
+    const pickList = (label, name) => {
+      cy.get(`input[aria-label="${label}"]`).filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
+      cy.wait(800);
+      cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', name).scrollIntoView().closest('.v-list__tile').click({ force: true });
+      cy.wait(800);
+      cy.get('body').type('{esc}');
+      cy.wait(300);
+    };
+    // 탭별 조건 (기존 시나리오가 쓰는 데이터 · 행이 25건을 넘는 리눅스_VIP고객)
+    const CONDS = {
+      '정보사용자 별': () => {
+        pickList('업무시스템', '리눅스_VIP고객');
+        cy.get('input[aria-label="사용자"]').filter(':visible').clear({ force: true }).type('사원_14', { force: true });
+        cy.wait(1500);
+        cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title, .v-list-item__title').filter((i, e) => /사원_14/.test(tx(e))).first().click({ force: true });
+        cy.wait(500);
+      },
+      '부서 별': () => { pickList('업무시스템', '리눅스_VIP고객'); pickList('그룹', 'AI개발2팀'); },
+      '업무 시스템 별': () => { pickList('업무시스템', '리눅스_VIP고객'); },
+    };
+
+    it('[2.9.10.0] 현황 상세 목록 첫 쪽 크기 · 쪽 크기 변경 (!1533-6 · !1594-22 · 39126)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+      cy.contains('button', '현황').click({ force: true });
+      cy.wait(2500);
+      [['정보사용자 별', ['개인정보 사용량', '이상행위 발생 건수']], ['부서 별', ['개인정보 사용량']], ['업무 시스템 별', ['개인정보 사용량']]].forEach(([tab, cards]) => {
+        cy.get('.tab-btn').contains(tab).should('be.visible').click({ force: true });
+        cy.wait(2500);
+        pickJan20();
+        CONDS[tab]();
+        search(tab);
+        cards.forEach((card) => checkCard(tab, card));
+      });
+
+      // ---------- 판정 ----------
+      cy.then(() => {
+        const done = R.확인.filter((r) => r.첫쪽 && !r.첫쪽.없음 && r.첫쪽.전체);
+        expect(done.length, '하단 표가 나온 카드 1건 이상 (없으면 기간 · 데이터 확인)').to.be.greaterThan(0);
+        done.forEach((r) => {
+          const k = `${r.탭}·${r.카드}`;
+          const a = r.첫쪽;
+          expect(a.시작, `[39126] ${k} 첫 쪽 시작 1`).to.eq(1);
+          expect(a.끝, `[39126] ${k} 첫 쪽 표시 끝 = min(25, 전체)`).to.eq(Math.min(25, a.전체));
+          expect(a.행수, `[39126] ${k} 첫 쪽 행 수 = 하단 표시 (${a.표시})`).to.eq(a.끝 - a.시작 + 1);
+          const b = r.크기10_1쪽;
+          expect(b.행수, `[39126] ${k} 쪽 크기 10 · 1쪽 행 수`).to.eq(Math.min(10, a.전체));
+          expect(b.표시, `[39126] ${k} 쪽 크기 10 · 1쪽 표시`).to.match(new RegExp(`^1\\s*-\\s*${Math.min(10, a.전체)}\\b`));
+          if (a.전체 > 10) {
+            const c = r.크기10_2쪽;
+            expect(c.행수, `[39126] ${k} 쪽 크기 10 · 2쪽 행 수`).to.eq(Math.min(10, a.전체 - 10));
+            expect(c.시작, `[39126] ${k} 쪽 크기 10 · 2쪽 시작 11`).to.eq(11);
+          }
+        });
+      });
+    });
+  }
 });  
 
 //코드마지막

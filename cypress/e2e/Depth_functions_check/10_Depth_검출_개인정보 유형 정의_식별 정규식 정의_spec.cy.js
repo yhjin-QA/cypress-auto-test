@@ -922,6 +922,339 @@ cy.wait(1000);
     });
   }
 
+
+  // ==========================================
+  // [2.9.10.0] 삭제한 개인정보 유형이 다른 화면 목록에서 사라짐 (!1518 · Mantis 38888 · 38220 / !1533-1 · 38790)
+  //   검출 > 개인정보 유형 정의에 시험용 「zz_auto_유형」 추가(또는 지난 실행에서 삭제된 것을 복구) →
+  //   식별 정규식 정의 > 식별자 패턴 추가 창의 「개인정보 유형」 목록에 이름으로 보임 → 삭제 → 그 목록에서 사라짐 · 기본 유형은 그대로
+  //   [데이터] .21 전용 · 이 시나리오가 만든 zz_auto_유형 한 건만 만들고 지움 (12-07 사용자 확인) · 패턴은 저장 안 함 (창 열고 취소)
+  //   삭제는 「삭제된 유형 포함」으로 남는 방식이라 다음 실행은 새로 만들지 않고 그 행을 복구해서 씀 → 매일 돌려도 쌓이지 않음
+  //   기록 cypress/probe/D10T_유형삭제.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const NAME = 'zz_auto_유형';
+    const R = { 시각: new Date().toISOString(), 단계: [] };
+    const note = () => cy.writeFile('cypress/probe/D10T_유형삭제.json', R, { log: false });
+    const H = Cypress.config('baseUrl') || 'https://10.10.54.21:18443';
+
+    const goType = () => {
+      cy.visit(`${H}/logcatch/detect/privacyTypeDefinition/detectionType`);
+      cy.get('table.v-datatable', { timeout: 30000 }).filter(':visible').should('exist');
+      cy.wait(1500);
+    };
+    // 「유형 명」 = NAME · 「삭제된 유형 포함」 켬 → 검색 → 그 이름 행들의 상태
+    const findRows = (key) => {
+      cy.get('input[aria-label="개인정보 유형 명"]').filter(':visible').first().clear({ force: true }).type(NAME, { force: true, delay: 0 });
+      cy.get('input[aria-label="삭제된 유형 포함"]').first().invoke('attr', 'aria-checked').then((on) => {
+        if (on !== 'true') cy.get('label.v-label').filter((i, e) => vis(e) && tx(e) === '삭제된 유형 포함').first().click({ force: true });
+      });
+      cy.get('.v-btn__content').filter((i, e) => vis(e) && tx(e) === '검색' && !e.closest('.v-dialog')).first().click({ force: true });
+      cy.wait(2500);
+      return cy.get('body').then(($b) => {
+        const trs = $b.find('table.v-datatable tbody tr').filter((i, e) => vis(e) && e.querySelectorAll('td').length > 1 && tx(e.querySelector('td')) === NAME).toArray();
+        const st = trs.map((tr) => {
+          const del = tr.querySelector('i.fa-trash'); const red = tr.querySelector('i.fa-redo');
+          const db = del && del.closest('button'); const rb = red && red.closest('button');
+          const sw = tr.querySelector('input[role="switch"], input[type="checkbox"]');
+          return { 삭제단추: !!(db && !db.disabled && !db.classList.contains('v-btn--disabled')), 복구단추: !!(rb && !rb.disabled && !rb.classList.contains('v-btn--disabled')), 활성화: sw ? (sw.getAttribute('aria-checked') || String(sw.checked)) : null, 행: tx(tr).slice(0, 120) };
+        });
+        R[key] = st;
+        note();
+        return cy.wrap(trs, { log: false });
+      });
+    };
+    const confirmDlg = (label) => cy.get('body').then(($b) => {
+      const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+      if (!d.length) return;
+      R.단계.push(`${label} 확인창: ${tx(d[0]).slice(0, 80)}`);
+      const ok = d.find('button').filter((i, e) => vis(e) && /^(확인|삭제|복구|예)$/.test(tx(e)))[0];
+      if (ok) cy.wrap(ok).click({ force: true });
+      cy.wait(1500);
+    });
+    const clickRowIcon = (trs, icon, label) => {
+      const tr = Array.from(trs).find((t) => { const i = t.querySelector(`i.${icon}`); const b = i && i.closest('button'); return b && !b.disabled && !b.classList.contains('v-btn--disabled'); });
+      if (!tr) return false;
+      R.단계.push(label);
+      cy.wrap(tr.querySelector(`i.${icon}`).closest('button')).click({ force: true });
+      cy.wait(1000);
+      confirmDlg(label);
+      return true;
+    };
+    // 식별 정규식 정의 > Pattern Korea > 「+」 식별자 패턴 추가 창의 「개인정보 유형」 목록 (저장 안 함)
+    const patternTypeList = (key) => {
+      cy.visit(`${H}/logcatch/detect/privacyTypeDefinition/detectionType`);
+      cy.wait(3000);
+      cy.contains('.v-btn__content', '식별 정규식 정의', { timeout: 20000 }).should('be.visible').click({ force: true });
+      cy.wait(2500);
+      cy.contains('label.text-label', 'Pattern Korea').click({ force: true });
+      cy.wait(2000);
+      cy.get('.grid-add-button').should('exist').then(($btn) => { $btn[0].click(); });
+      cy.wait(1000);
+      cy.contains('.v-card', '식별자 패턴 추가', { timeout: 10000 }).filter(':visible').within(() => {
+        cy.get('input[aria-label="개인정보 유형"]').click({ force: true });
+      });
+      cy.wait(1000);
+      // 목록은 처음 20개만 그려지고 내려야 더 나옴 (12-07 : 23개 중 20개만 읽힘) → 끝까지 내리며 모음
+      const seen = new Set();
+      const scrollAll = (n = 0) => cy.get('.v-menu__content').filter(':visible').last().then(($m) => {
+        const before = seen.size;
+        $m.find('.v-list__tile__title').toArray().map(tx).filter(Boolean).forEach((x) => seen.add(x));
+        if (n >= 8 || (n > 0 && seen.size === before)) return;
+        $m[0].scrollTop = $m[0].scrollHeight;
+        cy.wait(600, { log: false });
+        scrollAll(n + 1);
+      });
+      scrollAll();
+      cy.then(() => {
+        const items = [...seen];
+        R[key] = { 수: items.length, 시험유형: items.includes(NAME), 코드처럼보임: items.filter((x) => /^\d{5}$|\[object Object\]|\[미존재\]/.test(x)), 기본유형_주민등록번호: items.includes('주민등록번호'), 끝10: items.slice(-10) };
+        note();
+      });
+      cy.get('body').type('{esc}');
+      cy.wait(500);
+      cy.contains('.v-card', '식별자 패턴 추가').filter(':visible').within(() => { cy.contains('button', '취소').click({ force: true }); });
+      cy.wait(1000);
+    };
+
+    it('[2.9.10.0] 삭제한 개인정보 유형이 식별자 패턴 추가 창 목록에서 사라짐 (!1518 · 38888 / !1533-1)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+      cy.intercept('GET', /privacy-type\/types/).as('pt');
+
+      // ---- 1. 준비 : 남은 활성 행은 지우고, 삭제된 행이 있으면 복구 · 없으면 새로 추가 ----
+      goType();
+      findRows('시작상태').then((trs) => { if (clickRowIcon(trs, 'fa-trash', '남은 활성 행 삭제')) cy.wait(1500); });
+      findRows('준비전').then((trs) => {
+        if (clickRowIcon(trs, 'fa-redo', '삭제된 행 복구')) { R.준비 = '복구'; return; }
+        R.준비 = '새로추가';
+        cy.get('.grid-add-button').filter(':visible').first().click({ force: true });
+        cy.wait(1500);
+        cy.get('.v-dialog--active').filter(':visible').last().then(($d) => {
+          R.추가창 = tx($d[0]).slice(0, 200);
+          $d.find('.v-input').filter((i, e) => vis(e)).toArray().forEach((e) => {
+            const lb = tx(e.querySelector('label')); const inp = e.querySelector('input[type="text"], input:not([type]), textarea');
+            if (!inp || inp.readOnly) return;
+            if (/유형\s*명/.test(lb)) cy.wrap(inp).clear({ force: true }).type(NAME, { force: true });
+            else if (/근거/.test(lb)) cy.wrap(inp).clear({ force: true }).type('cypress 시험용 (자동 삭제)', { force: true });
+            else if (/우선순위/.test(lb) && !inp.value) cy.wrap(inp).type('99', { force: true });
+          });
+          // 「활성화」가 꺼져 있으면 켬 (꺼진 유형은 다른 화면 목록에 안 나올 수 있음)
+          const act = $d.find('.v-input').filter((i, e) => vis(e) && /활성화/.test(tx(e.querySelector('label')))).first();
+          const ai = act.find('input').first();
+          R.추가창_활성화 = ai.length ? (ai.attr('aria-checked') || String(ai.prop('checked'))) : null;
+          if (ai.length && R.추가창_활성화 !== 'true') cy.wrap(act.find('label')[0] || ai[0]).click({ force: true });
+          cy.wrap($d).find('button').filter((i, e) => vis(e) && tx(e) === '확인').first().click({ force: true });
+        });
+        cy.wait(2000);
+        cy.get('body').then(($b) => { R.추가뒤안내 = $b.find('.v-snack__content, .v-dialog--active').filter((i, e) => vis(e)).toArray().map(tx).slice(0, 3); note(); });
+      });
+      goType();
+      findRows('준비후').then((trs) => {
+        // 복구한 행의 「활성화」가 꺼져 있으면 행에서 켬 (지난 실행에서 꺼진 채 만들어졌을 수 있음)
+        const tr = Array.from(trs).find((t) => { const i = t.querySelector('i.fa-trash'); const b = i && i.closest('button'); return b && !b.disabled; });
+        const sw = tr && tr.querySelector('input[role="switch"], input[type="checkbox"]');
+        if (sw && (sw.getAttribute('aria-checked') || String(sw.checked)) === 'false') {
+          R.단계.push('행 활성화 켬');
+          cy.wrap(sw.closest('.v-input--selection-controls__input') || sw).click({ force: true });
+          cy.wait(1000);
+          confirmDlg('활성화');
+          goType();
+          findRows('준비후_활성화');
+        }
+      });
+
+      // ---- 2. 활성 상태 : 식별자 패턴 추가 창 목록에 이름으로 보임 ----
+      patternTypeList('목록_활성');
+
+      // ---- 3. 삭제 ----
+      goType();
+      findRows('삭제전').then((trs) => { clickRowIcon(trs, 'fa-trash', '시험 유형 삭제'); });
+      goType();
+      findRows('삭제후');
+
+      // ---- 4. 삭제 뒤 : 목록에서 사라짐 ----
+      patternTypeList('목록_삭제후');
+
+      // ---------- 판정 ----------
+      cy.then(() => {
+        note();
+        expect((R.준비후 || []).some((r) => r.삭제단추), '시험 유형 zz_auto_유형 활성 (추가 또는 복구)').to.eq(true);
+        expect(R.목록_활성.시험유형, '[38888] 활성 유형은 식별자 패턴 추가 창 「개인정보 유형」 목록에 이름으로 보임').to.eq(true);
+        expect(R.목록_활성.코드처럼보임, '[38790] 목록에 코드 번호 · [object Object] 없음').to.deep.eq([]);
+        expect((R.삭제후 || []).some((r) => r.삭제단추), '시험 유형 삭제됨 (활성 행 없음)').to.eq(false);
+        expect(R.목록_삭제후.시험유형, '[38888] 삭제한 유형은 식별자 패턴 추가 창 목록에서 사라짐').to.eq(false);
+        expect(R.목록_삭제후.기본유형_주민등록번호, '기본 유형(주민등록번호)은 그대로').to.eq(true);
+      });
+    });
+  }
+
+  // ==========================================
+  // [2.9.10.0] 개인정보 패턴 저장 즉시 반영 — 판별기 재기동 없이 검출 (!1659 · 이슈 #948)
+  //   1) 판별기 로그 task_iid_2002.std 의 「reloading」 줄 수 (runSSH)
+  //   2) 대조 : 패턴 저장 전 CRM dlp_tester.jsp 로 「ZQ123456VN」 메시지 → 통합(오늘 · URI dlp_tester · 개인정보 유형 군번)에 새 검출 없음
+  //   3) Pattern Korea 에 시험 패턴 zz_auto_즉시반영 (ZQ[0-9]{6}VN · 군번) 저장 → reloading +1
+  //   4) 재기동 없이 같은 메시지 다시 → 통합에 군번 검출 (15초 간격 최대 4분)
+  //   5) 패턴 삭제 → reloading +1
+  //   [데이터] .21 전용 · 이 시나리오가 만든 패턴 zz_auto_즉시반영 한 건만 만들고 지움 (12-07 사용자 확인) · 시작 때 남은 것이 있으면 먼저 지움
+  //   기록 cypress/probe/D10R_즉시반영.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const DESC = 'zz_auto_즉시반영';
+    const REGEX = 'ZQ[0-9]{6}VN';
+    const VALUE = 'ZQ123456VN';
+    const TYPE = '군번';
+    const URI = '/crm/dlp_tester.jsp';
+    const LOG = '/home/logcatch/proc/discriminator/log/task_iid_2002.std';
+    const R = { 시각: new Date().toISOString() };
+    const note = () => cy.writeFile('cypress/probe/D10R_즉시반영.json', R, { log: false });
+    const H = Cypress.config('baseUrl') || 'https://10.10.54.21:18443';
+    // 서버 화면 시각(KST)과 비교할 문자열
+    const kst = (d) => { const k = new Date(d.getTime() + 9 * 3600 * 1000); return k.toISOString().replace('T', ' ').slice(0, 19); };
+
+    const reloadCount = (key) => cy.task('runSSH', `grep -c "reloading" ${LOG} 2>/dev/null || echo 0`, { timeout: 60000, log: false }).then((out) => {
+      R[key] = Number(String(out).trim().split('\n').pop()) || 0;
+      note();
+      return cy.wrap(R[key], { log: false });
+    });
+    const sendMsg = (key) => {
+      cy.then(() => { R[`${key}_보낸시각`] = kst(new Date(Date.now() - 5000)); });
+      cy.task('crmFetch', { userId: 'user001', path: URI, method: 'POST', maxBody: 0, form: { action: 'send', chatMsg: `[자동화 즉시반영 ${key} ${new Date().toISOString()}] 시험값 ${VALUE}` } }, { timeout: 90000, log: false })
+        .then((r) => { R[`${key}_전송`] = r.status; note(); });
+    };
+    const goPatterns = () => {
+      cy.visit(`${H}/logcatch/detect/privacyTypeDefinition/detectionType`);
+      cy.wait(3000);
+      cy.contains('.v-btn__content', '식별 정규식 정의', { timeout: 20000 }).should('be.visible').click({ force: true });
+      cy.wait(2500);
+      cy.contains('label.text-label', 'Pattern Korea').click({ force: true });
+      cy.wait(2500);
+    };
+    const deleteMine = (key) => {
+      goPatterns();
+      cy.intercept('POST', '**/object/*').as('D10R_del');
+      cy.get('table tbody').filter(':visible').first().then(($tb) => {
+        const tr = $tb.find('tr').filter((i, e) => tx(e).includes(DESC))[0];
+        R[key] = !!tr;
+        note();
+        if (!tr) return;
+        cy.wrap(tr).find('i.fa-trash').first().click({ force: true });
+        cy.wait(800);
+        cy.get('body').then(($b) => { if ($b.find('.v-card:contains("삭제")').length) cy.contains('.v-card', '삭제').contains('button', '확인').click({ force: true }); });
+        cy.wait('@D10R_del', { timeout: 20000 }).then((x) => { R[`${key}_응답`] = x.response && x.response.statusCode; note(); });
+        cy.wait(1500);
+      });
+    };
+    // 통합 : 오늘 · URI dlp_tester (유형 조건 없이) 한 번만 열고, 이후에는 「검색」만 다시 눌러 since 이후 행을 찾음
+    //   (12-07 : 유형 조건 「군번」 검색은 0행 · 매번 화면을 새로 열어 14번 반복하다 브라우저 메모리 부족 → 화면은 한 번만)
+    //   찾은 행의 「개인정보 유형」 칸 아이콘 이름(title 등) · 건수 · 상세 열 단추를 기록 → 군번이 들어 있는지 판정
+    // [12-07] 사용자 확인 : 재기동 없이 검출되는 것은 「검출」 탭에서 봄 → 검출 탭(오늘)에서 보낸 시각 이후 dlp 행을 찾음
+    const openList = () => {
+      cy.visit(`${H}/logcatch/record/accessLog/comprehensiveLog`);
+      cy.wait(4000);
+      cy.get('.tab-btn', { timeout: 20000 }).contains('검출').click({ force: true });
+      cy.wait(3000);
+      cy.get('body').then(($b) => { const r = $b.find('.v-btn__content').filter((i, e) => vis(e) && /검색 조건 초기화/.test(tx(e)))[0]; if (r) { cy.wrap(r).click({ force: true }); cy.wait(2500); } });
+    };
+    const readRows = (key, since) => {
+      cy.get('button').filter((i, e) => vis(e) && !e.closest('.v-dialog') && tx(e) === '검색').first().click({ force: true });
+      cy.wait(4000);
+      return cy.get('body').then(($b) => {
+        const tbl = $b.find('table').filter((i, e) => vis(e) && !e.closest('.v-dialog') && e.querySelectorAll('thead th').length > 5)[0];
+        const head = tbl ? [...tbl.querySelectorAll('thead th')].map((h) => tx(h).replace(/\barrow_(upward|downward)\b/g, '').trim()) : [];
+        const ci = (k) => head.indexOf(k);
+        const rows = tbl ? [...tbl.querySelectorAll('tbody tr')].filter((r) => vis(r) && r.children.length > 3) : [];
+        const hit = rows.map((r) => {
+          const t = (tx(r.children[0]).match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/) || [''])[0];
+          const tc = r.children[ci('개인정보 유형')];
+          const icons = tc ? [...tc.querySelectorAll('[title], [aria-label], img, i, svg')].map((e) => e.getAttribute('title') || e.getAttribute('aria-label') || e.getAttribute('alt') || '').filter(Boolean) : [];
+          const cnt = ci('검출 건수') >= 0 ? ci('검출 건수') : ci('건수');
+          return { 시각: t, 행: tx(r).slice(0, 160), 유형칸: tc ? tx(tc) : null, 유형아이콘: [...new Set(icons)], 유형칸HTML: tc ? tc.innerHTML.replace(/\s+/g, ' ').slice(0, 400) : null, 검출유형: ci('검출 유형') >= 0 ? tx(r.children[ci('검출 유형')]) : null, 건수: cnt >= 0 ? tx(r.children[cnt]) : null };
+        }).filter((x) => x.시각 >= since && /dlp/i.test(x.행));
+        R[key] = { 기준: since, 머리글: head, 화면행수: rows.length, 첫행: rows.length ? tx(rows[0]).slice(0, 160) : null, 기준뒤: hit.slice(0, 3) };
+        note();
+        return cy.wrap(hit, { log: false });
+      });
+    };
+    const pollRows = (key, since, left) => readRows(key, since).then((hit) => {
+      if (Array.from(hit).length > 0 || left <= 0) return;
+      cy.wait(15000, { log: false });
+      pollRows(key, since, left - 1);
+    });
+
+    it('[2.9.10.0] 패턴 저장 즉시 반영 — 재기동 없이 검출 · reloading 로그 (!1659)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+
+      // 0. 남은 시험 패턴 정리
+      deleteMine('시작_남은패턴');
+
+      // 1~2. 대조 : 패턴 없이 보낸 메시지는 군번으로 검출되지 않아야 함
+      reloadCount('reloading_처음');
+      sendMsg('대조');
+      cy.wait(30000);
+      openList();
+      cy.then(() => pollRows('대조검출', R.대조_보낸시각, 2));
+
+      // 3. 패턴 저장
+      goPatterns();
+      cy.get('.grid-add-button').should('exist').then(($btn) => { $btn[0].click(); });
+      cy.wait(1000);
+      cy.contains('.v-card', '식별자 패턴 추가', { timeout: 10000 }).filter(':visible').within(() => {
+        cy.get('input[aria-label="정규식 패턴"]').clear({ force: true }).type(REGEX, { force: true, parseSpecialCharSequences: false });
+        cy.get('input[aria-label="설명"]').clear({ force: true }).type(DESC, { force: true });
+        cy.get('input[aria-label="개인정보 유형"]').click({ force: true });
+      });
+      cy.wait(800);
+      const pickT = (n = 0) => cy.get('.v-menu__content').filter(':visible').last().then(($m) => {
+        const it = $m.find('.v-list__tile__title').filter((i, e) => tx(e) === TYPE)[0];
+        if (it) { cy.wrap(it).click({ force: true }); return; }
+        if (n >= 8) throw new Error(`개인정보 유형 목록에 ${TYPE} 없음`);
+        $m[0].scrollTop = $m[0].scrollHeight;
+        cy.wait(500, { log: false });
+        pickT(n + 1);
+      });
+      pickT();
+      cy.wait(800);
+      cy.intercept('POST', '**/object').as('D10R_add');
+      cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
+      cy.wait('@D10R_add', { timeout: 20000 }).then((x) => { R.저장응답 = x.response && x.response.statusCode; note(); });
+      cy.wait(5000);
+      reloadCount('reloading_저장후');
+
+      // 4. 재기동 없이 다시 보냄 → 군번 검출
+      sendMsg('본');
+      cy.wait(30000);
+      openList();
+      cy.then(() => pollRows('본검출', R.본_보낸시각, 14));
+
+      // 5. 패턴 삭제 → reloading +1
+      deleteMine('끝_삭제');
+      cy.wait(5000);
+      reloadCount('reloading_삭제후');
+
+      // ---------- 판정 ----------
+      cy.then(() => {
+        note();
+        expect(R.대조_전송, 'CRM 대조 메시지 전송').to.eq(200);
+        expect(R.본_전송, 'CRM 본 메시지 전송').to.eq(200);
+        expect(R.저장응답, '시험 패턴 저장').to.eq(200);
+        expect(R.reloading_저장후 - R.reloading_처음, '[!1659] 패턴 저장 → 판별기 로그 reloading 1줄').to.eq(1);
+        expect(R.reloading_삭제후 - R.reloading_저장후, '[!1659] 패턴 삭제 → 판별기 로그 reloading 1줄').to.eq(1);
+        const has = (x) => JSON.stringify([x.유형칸, x.유형아이콘, x.유형칸HTML]).includes(TYPE);
+        // 대조 메시지는 검출할 것이 없어 검출 탭에 행이 없는 것이 정상 (행이 있어도 군번이 없어야 함)
+        expect(R.대조검출.기준뒤.some(has), `대조 : 패턴 저장 전 메시지는 ${TYPE} 검출 없음`).to.eq(false);
+        expect(R.본검출.기준뒤.length, '[!1659] 본 메시지가 검출 탭에 나옴 (재기동 없이 검출)').to.be.greaterThan(0);
+        expect(R.본검출.기준뒤.some(has), `[!1659] 재기동 없이 새 패턴(${TYPE})으로 검출`).to.eq(true);
+        expect(R.끝_삭제, '시험 패턴 삭제').to.eq(true);
+      });
+    });
+  }
 });  
 
 //코드마지막

@@ -207,6 +207,103 @@ describe('로그캐치 사이트 테스트', () => {
 
 
   });
+
+  // ==========================================
+  // [2.9.10.0] 목록 아래 다운로드(엑셀) 단추 복구 (!1668-2 · Mantis 36127)
+  //   보관 > 접속기록 무결성 > 위변조 검사 정책 / 플랜 : 정책 목록 아래 오른쪽 다운로드 단추 → 엑셀이 내려오고 목록의 열 · 행이 담김
+  //   먼저 단추 모양을 기록 (probe) → 내려받은 파일의 머리글 · 행 수를 화면 목록과 비교
+  //   조회 전용 · 기록 cypress/probe/U08_1668.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const XLSX = require('xlsx');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const R = { 시각: new Date().toISOString() };
+    const note = () => cy.writeFile('cypress/probe/U08_1668.json', R, { log: false });
+    const reDl = /file_download|get_app|save_alt|cloud_download|download|다운로드|엑셀/i;
+
+    // 「정책 목록」 제목이 있는 카드 안의 표 · 쪽 표시 · 다운로드 후보 단추
+    const listCard = (title) => cy.get('body').then(($b) => {
+      const hl = $b.find('.c-headline').filter((i, e) => vis(e) && tx(e).includes(title))[0];
+      let card = hl;
+      while (card && !card.querySelector('table')) card = card.parentElement;
+      // 머리글 글자에 정렬 아이콘 이름(arrow_upward 등)이 섞여 있어 뺌
+      const head = card ? [...card.querySelectorAll('thead th')].filter(vis).map((e) => tx(e).replace(/\barrow_(upward|downward)\b/g, '').trim()).filter(Boolean) : [];
+      const rows = card ? [...card.querySelectorAll('tbody tr')].filter((r) => vis(r) && r.querySelectorAll('td').length > 1).length : 0;
+      const pager = card ? card.querySelector('.list-pager') : null;
+      const btns = card ? [...card.querySelectorAll('button, .v-btn, a')].filter((b) => vis(b) && reDl.test(`${tx(b)} ${b.getAttribute('title') || ''} ${b.getAttribute('aria-label') || ''}`)) : [];
+      R[title] = {
+        카드: !!card, 머리글: head, 화면행수: rows, 쪽표시: pager ? tx(pager.querySelector('.list-pager-info')) : null,
+        단추후보: btns.map((b) => ({ 글자: tx(b), title: b.getAttribute('title'), 쪽표시안: !!(pager && pager.contains(b)), cls: String(b.className).slice(0, 60) })),
+        쪽표시HTML: pager ? pager.outerHTML.replace(/\s+/g, ' ').slice(0, 600) : null,
+      };
+      note();
+      return cy.wrap(btns[0] || null, { log: false });
+    });
+
+    const downloadAndRead = (key, btn) => {
+      let before = [];
+      cy.task('readDirectory', 'cypress/downloads').then((f0) => { before = f0; });
+      cy.wrap(btn).click({ force: true });
+      cy.wait(1500);
+      // 확인 창이 뜨면 확인
+      cy.get('body').then(($b) => {
+        const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+        if (!d.length) return;
+        R[key].확인창 = tx(d[0]).slice(0, 100);
+        const ok = d.find('button').filter((i, e) => vis(e) && /^(확인|다운로드)$/.test(tx(e)))[0];
+        if (ok) cy.wrap(ok).click({ force: true });
+      });
+      const waitX = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
+        const nw = fs.filter((x) => !before.includes(x) && !/\.(crdownload|tmp)$/.test(x));
+        if (nw.length || n >= 10) return nw;
+        cy.wait(3000, { log: false });
+        return waitX(n + 1);
+      });
+      waitX().then((nw) => {
+        R[key].새파일 = nw;
+        note();
+        const x = nw.find((y) => /\.(xlsx?|csv)$/i.test(y));
+        if (!x) return;
+        cy.readFile(`cypress/downloads/${x}`, null).then((buf) => {
+          const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+          const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }).filter((r) => r.some((c) => String(c).trim()));
+          R[key].엑셀 = { 시트: wb.SheetNames, 머리글: (aoa[0] || []).map(String), 데이터행수: Math.max(0, aoa.length - 1), 첫행: (aoa[1] || []).slice(0, 6).map(String) };
+          note();
+        });
+      });
+    };
+
+    it('[2.9.10.0] 위변조 검사 정책 목록 다운로드 단추 · 엑셀 (!1668-2 · 36127)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+      cy.contains('.side-menu', '보관').should('be.visible').click({ force: true });
+      cy.wait(2000);
+      cy.get('.v-list__tile__title').filter(':contains("접속기록 무결성")').filter(':visible').click({ force: true });
+      cy.wait(2500);
+      cy.get('.tab-btn').contains('위변조 검사 정책 / 플랜').should('be.visible').click({ force: true });
+      cy.wait(3000);
+      listCard('정책 목록').then((btn) => {
+        const b = btn && btn.jquery ? btn[0] : btn;
+        if (b) downloadAndRead('정책 목록', b);
+      });
+
+      // ---------- 판정 ----------
+      cy.then(() => {
+        const r = R['정책 목록'];
+        expect(r.카드, '「정책 목록」 표').to.eq(true);
+        expect(r.단추후보.length, '[!1668-2] 정책 목록 아래 다운로드 단추').to.be.greaterThan(0);
+        expect((r.새파일 || []).length, '[!1668-2] 파일이 내려옴').to.be.greaterThan(0);
+        if (r.엑셀) {
+          const total = Number(((r.쪽표시 || '').match(/\/\s*([\d,]+)/) || [])[1] ? (r.쪽표시.match(/\/\s*([\d,]+)/)[1]).replace(/,/g, '') : r.화면행수);
+          expect(r.엑셀.데이터행수, `[!1668-2] 엑셀 행 수 = 목록 전체 (${r.쪽표시 || r.화면행수})`).to.eq(total);
+          const miss = r.머리글.filter((h) => h !== '삭제' && !r.엑셀.머리글.some((c) => c.includes(h)));
+          expect(miss, '[!1668-2] 목록 열이 엑셀 머리글에 있음 (삭제 열 제외)').to.have.length(0);
+        }
+      });
+    });
+  }
 });  
 
 //코드마지막

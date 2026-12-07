@@ -768,6 +768,141 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     cy.get('body').click('center', { force: true });
    
   });
+
+  // ==========================================
+  // [2.9.10.0] 관리자 알림 정책 추가 창 (설정 > 관리자 > 관리자 알림)
+  //   !1657 · Mantis 37096 : 빈 값 저장 → 취소 → 다시 「+」 → 이전 오류 문구 없음 · 다시 빈 값 저장 → 필수 오류 다시 표시
+  //   !1555 · Mantis 38894 : 간격 0 그대로 저장 → 막힘 (저장 요청이 나가면 결함) · 정책 유형 고르면 간격 기본 60
+  //   [안전] 저장 요청(POST · PUT)은 가로채 서버에 보내지 않음 (응답 400) → 정책이 생기지 않아 매일 다시 돌려도 됨
+  //   기록 cypress/probe/D14N_알림.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const R = { 시각: new Date().toISOString(), 저장요청: [] };
+    const note = () => cy.writeFile('cypress/probe/D14N_알림.json', R, { log: false });
+    // 추가 화면은 창(dialog)이 아니라 목록 아래 펼쳐지는 「관리자 알림 정책 설정 추가」 영역 (12-07 실행 화면)
+    //   → 그 제목에서 위로 올라가 「저장」 단추를 처음 품는 요소 · 없으면 열린 창
+    const dlg = () => cy.get('body', { log: false }).then(($b) => {
+      const hl = $b.find('.c-headline, .v-card__title, h3, h4, span, div').filter((i, e) => vis(e) && e.children.length <= 2 && /^관리자 알림 정책 설정/.test(tx(e)))[0];
+      let box = hl;
+      while (box && ![...box.querySelectorAll('button')].some((b) => vis(b) && /^저장$/.test(tx(b)))) box = box.parentElement;
+      const el = box || $b.find('.v-dialog--active').filter((i, e) => vis(e)).last()[0];
+      expect(el, '관리자 알림 정책 설정 추가 영역').to.exist;
+      return cy.wrap(el, { log: false });
+    });
+    const errs = ($d) => $d.find('.v-messages__message, .error--text .v-messages__wrapper, .v-messages.error--text').filter((i, e) => vis(e) && tx(e)).toArray().map(tx);
+    const snap = (key) => dlg().then(($d) => {
+      const fields = $d.find('.v-input').filter((i, e) => vis(e)).toArray().map((e) => {
+        const inp = e.querySelector('input, textarea');
+        return { 라벨: tx(e.querySelector('label')), 값: inp ? inp.value : '', 선택: tx(e.querySelector('.v-select__selections')), 오류: e.classList.contains('error--text') };
+      });
+      R[key] = { 제목: tx($d.find('.c-headline, .v-card__title, .v-toolbar__title').filter((i, e) => /관리자 알림/.test(tx(e)))[0]), 칸: fields, 오류문구: errs($d), 단추: $d.find('button').filter((i, e) => vis(e) && tx(e)).toArray().map(tx) };
+      note();
+    });
+    const openAdd = () => {
+      cy.get('body').then(($b) => {
+        const hl = $b.find('.c-headline').filter((i, e) => vis(e) && /정책 목록/.test(tx(e)))[0];
+        let card = hl; while (card && !card.querySelector('table')) card = card.parentElement;
+        const add = card ? [...card.querySelectorAll('.material-icons, i')].find((e) => vis(e) && tx(e) === 'add') : null;
+        R.추가단추 = !!add;
+        cy.wrap(add ? (add.closest('button') || add) : $b.find('.grid-add-button:visible')[0]).click({ force: true });
+      });
+      cy.wait(1500);
+    };
+    const clickBtn = (re) => dlg().find('button').filter((i, e) => vis(e) && re.test(tx(e))).first().click({ force: true });
+
+    it('[2.9.10.0] 관리자 알림 추가 창 — 이전 오류 초기화 (!1657) · 간격 0 저장 차단 (!1555)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+      cy.get('.g-IConfig', { timeout: 20000 }).should('be.visible').click({ force: true });
+      cy.wait(2500);
+      cy.contains('button.side-menu', '설정', { timeout: 20000 }).click({ force: true });
+      cy.wait(1000);
+      cy.get('.v-list__tile__title').filter(':contains("관리자")').filter(':visible').first().click({ force: true });
+      cy.wait(2500);
+      cy.get('.v-btn__content').filter(':visible').contains('관리자 알림').last().click({ force: true });
+      cy.wait(3000);
+
+      // ---- !1657 : 빈 값 저장 → 오류 → 취소 → 다시 열기 ----
+      openAdd();
+      snap('처음연창');
+      clickBtn(/^저장$/);
+      cy.wait(1500);
+      snap('빈값저장후');
+      clickBtn(/^취소$/);
+      cy.wait(1500);
+      openAdd();
+      snap('다시연창');
+      clickBtn(/^저장$/);
+      cy.wait(1500);
+      snap('다시빈값저장후');
+
+      // ---- !1555 : 이름 · 설명 · 정책 유형 채우고 간격은 그대로 → 저장 ----
+      dlg().then(($d) => {
+        const named = (re) => $d.find('.v-input').filter((i, e) => vis(e) && re.test(tx(e.querySelector('label')))).first();
+        const nm = named(/정책\s*이름|정책명|이름/).find('input, textarea').first();
+        if (nm.length) cy.wrap(nm).clear({ force: true }).type('zz_auto_알림간격0', { force: true });
+        const ds = named(/설명/).find('input, textarea').first();
+        if (ds.length) cy.wrap(ds).clear({ force: true }).type('cypress 간격 0 저장 차단 확인 (저장 안 됨)', { force: true });
+        const tp = named(/정책\s*유형|유형|타입/);
+        if (tp.length) {
+          cy.wrap(tp).find('.v-select__slot, .v-input__slot').first().click({ force: true });
+          cy.wait(800);
+          cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile').then(($o) => {
+            R.정책유형목록 = $o.toArray().map(tx);
+            const m = $o.toArray().find((e) => /메모리/.test(tx(e))) || $o[0];
+            cy.wrap(m).click({ force: true });
+          });
+          cy.wait(1000);
+        }
+      });
+      snap('유형고른뒤');
+      // 유형을 고르면 나오는 기준값 칸(「메모리」 등, 1 ~ 100)은 30 으로 채움 → 저장이 막히면 간격 0 때문인지 가려짐 (릴리스 노트 재현 : 메모리 30%)
+      dlg().then(($d) => {
+        const th = $d.find('.v-input').filter((i, e) => vis(e) && /^(메모리|디스크|CPU)$/.test(tx(e.querySelector('label')))).first().find('input').first();
+        R.기준값칸 = th.length ? true : false;
+        if (th.length) cy.wrap(th).clear({ force: true }).type('30', { force: true });
+      });
+      // 간격 칸이 있으면 0 으로 (기본값이 60 이면 그 값을 기록한 뒤 0 으로 바꿈)
+      dlg().then(($d) => {
+        const iv = $d.find('.v-input').filter((i, e) => vis(e) && /간격/.test(tx(e.querySelector('label')))).first();
+        R.간격칸 = iv.length ? { 라벨: tx(iv.find('label')[0]), 값: (iv.find('input')[0] || {}).value, 선택: tx(iv.find('.v-select__selections')[0]) } : null;
+        note();
+        const inp = iv.find('input:not([type="hidden"])').first();
+        if (inp.length && !inp.prop('readonly')) cy.wrap(inp).clear({ force: true }).type('0', { force: true });
+      });
+      // 저장 요청은 서버로 보내지 않음 (기록만) — 목록 조회 등이 막히지 않도록 이 저장 직전에만 가로챔
+      cy.intercept({ method: /^(POST|PUT)$/, url: /\/logcatch\/(api|manager|settings|alarm|notice|noti)/i }, (req) => {
+        if (/login|logout|session|token|operation-history|search-condition/i.test(req.url)) return;
+        R.저장요청.push({ 시각: new Date().toISOString(), method: req.method, url: req.url.replace(/^https?:\/\/[^/]+/, ''), body: JSON.stringify(req.body || '').slice(0, 300) });
+        req.reply({ statusCode: 400, body: { message: 'blocked by cypress (D14N)' } });
+      });
+      clickBtn(/^저장$/);
+      cy.wait(2000);
+      snap('간격0저장후');
+      cy.get('body').then(($b) => { R.안내 = $b.find('.v-snack__content, .v-dialog--active').filter((i, e) => vis(e)).toArray().map(tx).slice(0, 3); note(); });
+      clickBtn(/^취소$/);
+      cy.wait(1000);
+
+      // ---------- 판정 ----------
+      cy.then(() => {
+        note();
+        expect(R.추가단추, '정책 목록 「+」 단추').to.eq(true);
+        expect(R.빈값저장후.오류문구.length, '빈 값 저장 → 필수 오류 표시').to.be.greaterThan(0);
+        expect(R.다시연창.오류문구, '[!1657] 다시 연 추가 창에 이전 오류 문구 없음').to.deep.eq([]);
+        expect(R.다시연창.칸.filter((c) => c.오류).map((c) => c.라벨), '[!1657] 다시 연 추가 창에 빨간 칸 없음').to.deep.eq([]);
+        expect(R.다시빈값저장후.오류문구.length, '[!1657] 다시 빈 값 저장 → 필수 오류 다시 표시').to.be.greaterThan(0);
+        expect(R.간격칸, '[!1555] 간격 칸').to.not.eq(null);
+        expect(R.간격칸.값, '[!1555] 정책 유형을 고르면 간격 기본 60').to.eq('60');
+        const ivc = (R.간격0저장후.칸 || []).find((c) => /간격/.test(c.라벨));
+        expect(ivc && ivc.오류, '[!1555] 간격 0 → 간격 칸 오류 표시').to.eq(true);
+        expect(R.간격0저장후.칸.filter((c) => c.오류 && !/간격/.test(c.라벨)).map((c) => c.라벨), '간격 말고 다른 칸 오류 없음 (간격 0 때문에 막힌 것)').to.deep.eq([]);
+        expect(R.저장요청.map((r) => `${r.method} ${r.url}`), '[!1555] 간격 0 은 저장 요청이 나가지 않음 (막힘)').to.deep.eq([]);
+      });
+    });
+  }
 });  
 
 //코드마지막

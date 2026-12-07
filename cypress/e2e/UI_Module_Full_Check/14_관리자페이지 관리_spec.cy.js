@@ -27,7 +27,7 @@ describe('로그캐치 사이트 테스트', () => {
   });
 
   
-  it('DEV_Release 로그캐치 UI기본체크', () => {
+  it('로그캐치 UI기본체크', () => {
 
     // ==========================================
     // STEP 1: 로그인
@@ -723,6 +723,113 @@ cy.log('✅ 관리 - 데이터 시각화 관리 - [통계 정책 관리] 출력 
 
 
   });
+
+  // ==========================================
+  // [2.9.10.0] 목록 아래 다운로드(엑셀) 단추 복구 (!1668-2 · Mantis 36127)
+  //   관리 > 데이터 시각화 관리 : 대시보드 · 위젯 · 차트 목록 아래 「엑셀 다운로드」 → 엑셀의 열 · 행이 목록과 같음
+  //   조회 · 다운로드만 · 기록 cypress/probe/U14_1668.json
+  // ==========================================
+  {
+    const PROBE = 'cypress/probe/U14_1668.json';
+    const A = require('../../support/anomaly');
+    const XLSX = require('xlsx');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const R = { 시각: new Date().toISOString() };
+    const note = () => cy.writeFile(PROBE, R, { log: false });
+    const reDl = /file_download|get_app|save_alt|cloud_download|download|다운로드|엑셀/i;
+    // title 이 있으면 그 제목 카드, 없으면 화면의 마지막 목록 쪽 표시(.list-pager)를 품은 카드
+    const listCard = (key, title) => cy.get('body').then(($b) => {
+      let card;
+      if (title) {
+        const hl = $b.find('.c-headline').filter((i, e) => vis(e) && tx(e).includes(title))[0];
+        card = hl;
+        while (card && !card.querySelector('table')) card = card.parentElement;
+      } else {
+        card = $b.find('.list-pager').filter((i, e) => vis(e) && !e.closest('.v-dialog')).last()[0];
+        while (card && !card.querySelector('table')) card = card.parentElement;
+      }
+      const head = card ? [...card.querySelectorAll('thead th')].filter(vis).map((e) => tx(e).replace(/\barrow_(upward|downward)\b/g, '').trim()).filter(Boolean) : [];
+      const rows = card ? [...card.querySelectorAll('tbody tr')].filter((r) => vis(r) && r.querySelectorAll('td').length > 1).length : 0;
+      const pager = card ? card.querySelector('.list-pager') : null;
+      const all = card ? [...card.querySelectorAll('button, .v-btn, a')].filter((b) => vis(b) && reDl.test(`${tx(b)} ${b.getAttribute('title') || ''} ${b.getAttribute('aria-label') || ''}`)) : [];
+      // 목록 아래(쪽 표시 줄) 단추를 우선 — 검색 조건 머리의 「엑셀 다운로드」(내부 파일 생성)와 구분
+      const inPager = all.filter((b) => pager && pager.contains(b));
+      const btn = inPager[0] || null;
+      R[key] = {
+        카드: !!card, 머리글: head, 화면행수: rows, 쪽표시: pager ? tx(pager.querySelector('.list-pager-info')) : null,
+        단추후보: all.map((b) => ({ 글자: tx(b), title: b.getAttribute('title'), 쪽표시안: !!(pager && pager.contains(b)) })),
+      };
+      note();
+      return cy.wrap(btn, { log: false });
+    });
+    const downloadAndRead = (key, btn) => {
+      let before = [];
+      cy.task('readDirectory', 'cypress/downloads').then((f0) => { before = f0; });
+      cy.wrap(btn).click({ force: true });
+      cy.wait(1500);
+      cy.get('body').then(($b) => {
+        const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+        if (!d.length) return;
+        R[key].확인창 = tx(d[0]).slice(0, 100);
+        const ok = d.find('button').filter((i, e) => vis(e) && /^(확인|다운로드)$/.test(tx(e)))[0];
+        if (ok) cy.wrap(ok).click({ force: true });
+      });
+      const waitX = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
+        const nw = fs.filter((x) => !before.includes(x) && !/\.(crdownload|tmp)$/.test(x));
+        if (nw.length || n >= 15) return nw;
+        cy.wait(3000, { log: false });
+        return waitX(n + 1);
+      });
+      waitX().then((nw) => {
+        R[key].새파일 = nw;
+        note();
+        const x = nw.find((y) => /\.(xlsx?|csv)$/i.test(y));
+        if (!x) return;
+        cy.readFile(`cypress/downloads/${x}`, null).then((buf) => {
+          const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+          const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }).filter((r) => r.some((c) => String(c).trim()));
+          R[key].엑셀 = { 머리글: (aoa[0] || []).map(String), 데이터행수: Math.max(0, aoa.length - 1), 첫행: (aoa[1] || []).slice(0, 6).map(String) };
+          note();
+        });
+      });
+    };
+    const checkOne = (key, title) => {
+      listCard(key, title).then((b) => { const el = b && b.jquery ? b[0] : b; if (el) downloadAndRead(key, el); });
+    };
+    const judge = (keys) => cy.then(() => {
+      keys.forEach((k) => {
+        const r = R[k];
+        expect(r && r.카드, `${k} 목록 표`).to.eq(true);
+        expect(r.단추후보.filter((b) => b.쪽표시안).length, `[!1668-2] ${k} 목록 아래 다운로드 단추`).to.be.greaterThan(0);
+        expect((r.새파일 || []).length, `[!1668-2] ${k} 파일이 내려옴`).to.be.greaterThan(0);
+        if (!r.엑셀) return;
+        const m = (r.쪽표시 || '').match(/\/\s*([\d,]+)/);
+        const total = m ? Number(m[1].replace(/,/g, '')) : r.화면행수;
+        if (total <= 1000) expect(r.엑셀.데이터행수, `[!1668-2] ${k} 엑셀 행 수 = 목록 전체 (${r.쪽표시 || r.화면행수})`).to.eq(total);
+        const miss = r.머리글.filter((h) => !/^(삭제|저장|편집|수정)$/.test(h) && !r.엑셀.머리글.some((c) => c.includes(h)));
+        expect(miss, `[!1668-2] ${k} 목록 열이 엑셀 머리글에 있음`).to.have.length(0);
+      });
+    });
+
+    it('[2.9.10.0] 데이터 시각화 관리 목록 다운로드 단추 · 엑셀 (!1668-2 · 36127)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+      // 관리 · 설정 메뉴는 관리자 페이지에만 있음 → 상단 톱니바퀴(.g-IConfig)로 관리자 페이지 진입
+      cy.get('.g-IConfig', { timeout: 20000 }).should('be.visible').click({ force: true });
+      cy.wait(2500);
+      cy.contains('button.side-menu', '관리', { timeout: 20000 }).click({ force: true });
+      cy.wait(1000);
+      cy.contains('.v-list__tile__title', '데이터 시각화 관리').should('be.visible').click({ force: true });
+      cy.wait(4000);
+      [['대시보드 관리', '대시보드 목록'], ['위젯 관리', '위젯 목록'], ['차트 관리', '차트 목록']].forEach(([tab, title]) => {
+        cy.get('.v-btn__content').filter(':visible').contains(tab).last().click({ force: true });
+        cy.wait(3000);
+        checkOne(title, title);
+      });
+      judge(['대시보드 목록', '위젯 목록', '차트 목록']);
+    });
+  }
 });  
 
 //코드마지막

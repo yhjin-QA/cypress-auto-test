@@ -388,6 +388,142 @@ describe('로그캐치 사이트 테스트', () => {
       });
     }
 
+    // ==========================================
+    // [2.9.10.0 !1578 · Mantis 38750] 파일 다운로드 이력 엑셀 : 「건수」 = 화면 목록 건수 · 「상세 포함」 유형별 열 합 = 건수 · 「파일 크기」 열 (화면과 같은 표기)
+    //   위 블록의 검색(1월 20일 ~ 오늘) 그대로 · 엑셀 2번(상세 미포함 / 포함) · 받은 zip 안 xlsx 를 SheetJS 로 읽음
+    //   조회 · 다운로드만 · 기록 cypress/probe/B02F_38750.json
+    // ==========================================
+    {
+      const XLSX = require('xlsx');
+      const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+      const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+      const R = { 시각: new Date().toISOString() };
+      const nX = () => cy.writeFile('cypress/probe/B02F_38750.json', R, { log: false });
+      const norm = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+      const num = (v) => { const n = Number(String(v).replace(/[^\d.-]/g, '')); return Number.isNaN(n) ? null : n; };
+
+      // 화면 첫 쪽 : 접속 일시 · 파일 명 · 파일 크기 · 건수
+      cy.get('body').then(($b) => {
+        // 머리글 글자에 정렬 아이콘 이름(arrow_upward 등)이 섞여 있어 빼고 비교
+        const hx = (h) => tx(h).replace(/\barrow_(upward|downward)\b/g, '').trim();
+        const tbl = $b.find('table').filter((i, e) => vis(e) && !e.closest('.v-dialog') && [...e.querySelectorAll('thead th')].some((h) => hx(h) === '파일 크기')).first()[0];
+        const head = tbl ? [...tbl.querySelectorAll('thead th')].map(hx) : [];
+        const c = (k) => head.indexOf(k);
+        R.화면머리글 = head;
+        R.화면행 = tbl ? [...tbl.querySelectorAll('tbody tr')].filter((r) => vis(r) && r.children.length > 3).slice(0, 25).map((r) => ({
+          일시: tx(r.children[c('접속 일시')]), 파일명: tx(r.children[c('파일 명')]), 크기: tx(r.children[c('파일 크기')]), 건수: tx(r.children[c('건수')]),
+        })) : [];
+        nX();
+      });
+
+      const readZip = (file, key) => cy.readFile(`cypress/downloads/${file}`, null).then((buf) => {
+        let datas = [new Uint8Array(buf)];
+        if (/\.zip$/i.test(file)) {
+          const z = XLSX.CFB.read(datas[0], { type: 'array' });
+          const ents = z.FullPaths.map((q, i) => ({ q, e: z.FileIndex[i] })).filter((o) => /\.xlsx?$/i.test(o.q) && o.e && o.e.content);
+          R[key].zip안 = ents.map((o) => o.q.split('/').pop());
+          datas = ents.map((o) => o.e.content);
+        }
+        let head = null; const rows = [];
+        datas.forEach((d) => {
+          const wb = XLSX.read(d, { type: 'array' });
+          wb.SheetNames.forEach((sn) => {
+            const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
+            const hi = aoa.findIndex((r) => r.map(norm).includes('건수'));
+            if (hi < 0) return;
+            if (!head) head = aoa[hi].map(norm);
+            aoa.slice(hi + 1).filter((r) => r.some((x) => norm(x))).forEach((r) => rows.push(r));
+          });
+        });
+        R[key].머리글 = head || [];
+        R[key].행수 = rows.length;
+        return rows;
+      });
+
+      // 엑셀 다운로드 창 : 비어 있는 선택칸은 첫 항목 · detail 이면 「상세」 체크 · 저장 → 새 파일
+      const doExcel = (key, detail) => {
+        R[key] = {};
+        let before = [];
+        cy.task('readDirectory', 'cypress/downloads').then((f0) => { before = f0; });
+        cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').click({ force: true });
+        cy.wait(1500);
+        cy.get('.v-dialog--active').filter(':visible').last().then(($d) => {
+          R[key].창 = tx($d[0]).slice(0, 200);
+          const sels = $d.find('.v-select').filter((i, e) => vis(e)).toArray();
+          R[key].선택칸 = sels.map((e) => ({ 라벨: tx(e.querySelector('label')), 값: tx(e.querySelector('.v-select__selections')) }));
+          sels.forEach((e, i) => {
+            if (tx(e.querySelector('.v-select__selections'))) return;
+            cy.wrap(e).find('.v-select__selections').click({ force: true });
+            cy.wait(800);
+            cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile').first().click({ force: true });
+            cy.wait(500);
+          });
+          const chk = $d.find('label').filter((i, e) => vis(e) && /상세/.test(tx(e)))[0];
+          R[key].상세체크라벨 = chk ? tx(chk) : null;
+          if (chk) {
+            const inp = chk.closest('.v-input') && chk.closest('.v-input').querySelector('input[type="checkbox"]');
+            const on = inp ? (inp.checked || inp.getAttribute('aria-checked') === 'true') : false;
+            if (on !== detail) cy.wrap(chk).click({ force: true });
+          }
+          nX();
+        });
+        cy.get('.v-dialog--active').filter(':visible').last().find('.v-btn__content').filter((i, e) => /^(저장|확인|다운로드)$/.test(tx(e))).first().click({ force: true });
+        cy.wait(2000);
+        const waitX = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
+          const nw = fs.filter((x) => !before.includes(x) && !/\.(crdownload|tmp)$/.test(x));
+          if (nw.length || n >= 24) return nw;
+          cy.wait(5000, { log: false });
+          return waitX(n + 1);
+        });
+        return waitX().then((nw) => {
+          R[key].새파일 = nw;
+          nX();
+          const x = nw.find((y) => /\.(zip|xlsx?)$/i.test(y));
+          return x ? readZip(x, key) : [];
+        });
+      };
+
+      let rowsA = []; let rowsB = [];
+      doExcel('상세미포함', false).then((r) => { rowsA = r; nX(); });
+      cy.wait(3000);
+      doExcel('상세포함', true).then((r) => { rowsB = r; nX(); });
+
+      // ---------- 비교 · 판정 ----------
+      cy.then(() => {
+        const A1 = R.상세미포함; const B1 = R.상세포함;
+        const ha = A1.머리글 || []; const hb = B1.머리글 || [];
+        const ca = (k) => ha.indexOf(k); const cb = (k) => hb.indexOf(k);
+        // 화면 행 ↔ 엑셀 행 (접속 일시 + 파일 명)
+        const key = (d, f) => `${norm(d).slice(0, 19)}|${norm(f)}`;
+        const mapA = new Map(rowsA.map((r) => [key(r[ca('접속 일시')], r[ca('파일 명')]), r]));
+        R.비교 = R.화면행.slice(0, 25).map((s) => {
+          const r = mapA.get(key(s.일시, s.파일명));
+          return r ? { 일시: s.일시, 화면건수: s.건수, 엑셀건수: norm(r[ca('건수')]), 화면크기: s.크기, 엑셀크기: ca('파일 크기') >= 0 ? norm(r[ca('파일 크기')]) : null } : { 일시: s.일시, 엑셀에없음: true };
+        });
+        // 상세 포함 : 미포함 머리글에 없는 열 = 유형별 열
+        const typeCols = hb.map((h, i) => ({ h, i })).filter((o) => o.h && !ha.includes(o.h));
+        R.유형별열 = typeCols.map((o) => o.h);
+        R.유형합불일치 = rowsB.filter((r) => {
+          const cnt = num(r[cb('건수')]);
+          const sum = typeCols.reduce((a, o) => a + (num(r[o.i]) || 0), 0);
+          return cnt !== null && typeCols.length && sum !== cnt;
+        }).slice(0, 5).map((r) => ({ 일시: norm(r[cb('접속 일시')]), 건수: norm(r[cb('건수')]), 유형값: typeCols.map((o) => norm(r[o.i])) }));
+        nX();
+
+        expect((A1.새파일 || []).length, '[38750] 엑셀(상세 미포함) 파일이 내려옴').to.be.greaterThan(0);
+        expect((B1.새파일 || []).length, '[38750] 엑셀(상세 포함) 파일이 내려옴').to.be.greaterThan(0);
+        expect(ha, '[38750] 엑셀에 「파일 크기」 열').to.include('파일 크기');
+        const matched = R.비교.filter((x) => !x.엑셀에없음);
+        expect(matched.length, `엑셀에서 찾은 화면 행 (${R.비교.length}행 중)`).to.be.greaterThan(0);
+        matched.forEach((x) => {
+          expect(num(x.엑셀건수), `[38750] ${x.일시} 엑셀 건수 = 화면 건수`).to.eq(num(x.화면건수));
+          expect(x.엑셀크기, `[38750] ${x.일시} 엑셀 파일 크기 = 화면 표기`).to.eq(x.화면크기);
+        });
+        expect(R.유형별열.length, '[38750] 상세 포함 엑셀의 유형별 열').to.be.greaterThan(0);
+        expect(R.유형합불일치, '[38750] 상세 포함 · 유형별 열 합 = 건수').to.deep.eq([]);
+      });
+    }
+
 
  // ==========================================
 // 기간 - "기간" input 클릭하여 달력 오픈 (한 달 전 날짜 동적 지정)
