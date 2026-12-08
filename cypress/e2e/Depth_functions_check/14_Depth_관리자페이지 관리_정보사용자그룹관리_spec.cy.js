@@ -424,6 +424,125 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
 
 
   });
+
+  // ==========================================
+  // [2.9.10.0] 관리 > 정보 사용자/그룹 관리 (조회 · 입력 확인만 — 저장하지 않음)
+  //   !1640 · BugDB 35998 : 사용자 목록 「상태」 드롭다운 맨 앞 「전체」 · 처음에도 「전체」 · 상태 고른 뒤 「전체」 → 필터 해제(처음 건수로 돌아옴)
+  //   !1665 · BugDB 36802 : [+] 추가 → 아이디 칸에 값만 입력(Enter 없이) → 이름 칸 클릭 → 「필수 선택 항목입니다」 없이 칩 1개 · 비운 채 이동하면 오류 유지
+  //   추가 창은 「취소」로 닫음 (사용자 만들지 않음) · 기록 cypress/probe/D14U_정보사용자.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const R = { 시각: new Date().toISOString() };
+    const note = () => cy.writeFile('cypress/probe/D14U_정보사용자.json', R, { log: false });
+    const goPage = () => {
+      cy.get('.g-IConfig', { timeout: 20000 }).should('be.visible').click({ force: true });
+      cy.wait(2500);
+      cy.contains('button.side-menu', '관리', { timeout: 20000 }).click({ force: true });
+      cy.wait(1000);
+      cy.get('.v-list__tile__title').filter(':contains("정보 사용자 / 그룹 관리")').filter(':visible').first().click({ force: true });
+      cy.wait(4000);
+    };
+    // 목록 건수 : 쪽 표시 「a-b / N」 의 N, 없으면 보이는 행 수
+    const listCount = (key) => cy.get('body').then(($b) => {
+      const info = tx($b.find('.list-pager-info').filter((i, e) => vis(e) && !e.closest('.v-dialog')).last()[0]);
+      const m = info.match(/\/\s*([\d,]+)/);
+      const rows = $b.find('table tbody tr').filter((i, e) => vis(e) && !e.closest('.v-dialog') && e.querySelectorAll('td').length > 2).length;
+      const tot = tx($b[0]).match(/(?:총|전체)\s*:?\s*([\d,]+)\s*건?/);
+      R[key] = { 쪽표시: info, 총표시: tot ? tot[0] : '', 보이는행: rows, 건수: m ? Number(m[1].replace(/,/g, '')) : (tot ? Number(tot[1].replace(/,/g, '')) : rows) };
+      note();
+    });
+    // 상태 드롭다운 : 화면 표시 이름이 「조건」 (검색 조건 / 값 / 조건 중 세 번째)
+    const stateSel = () => cy.get('input[aria-label="조건"]', { timeout: 20000 }).filter((i, e) => !e.closest('.v-dialog')).first().closest('.v-select');
+    const search = () => { cy.get('.v-btn__content').filter((i, e) => vis(e) && /^검색/.test(tx(e)) && !/조건/.test(tx(e)) && !e.closest('.v-dialog')).first().click({ force: true }); cy.wait(2500); };
+
+    it('[2.9.10.0] 정보 사용자 상태 「전체」 (!1640) · 아이디 칩 검증 (!1665)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+      goPage();
+
+      // ---- !1640 상태 드롭다운 ----
+      stateSel().then(($s) => { R.상태_처음 = tx($s.find('.v-select__selections')[0]); note(); });
+      listCount('건수_처음');
+      stateSel().find('.v-input__slot').click({ force: true });
+      cy.wait(1000);
+      cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title').then(($o) => {
+        R.상태목록 = $o.toArray().map(tx);
+        note();
+        const pick = $o.toArray().find((e) => /퇴직/.test(tx(e))) || $o[1];
+        R.고른상태 = tx(pick);
+        cy.wrap(pick).click({ force: true });
+      });
+      cy.get('body').type('{esc}');
+      search();
+      listCount('건수_상태선택');
+      stateSel().find('.v-input__slot').click({ force: true });
+      cy.wait(1000);
+      cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title').filter((i, e) => tx(e) === '전체').first().click({ force: true });
+      cy.get('body').type('{esc}');
+      search();
+      stateSel().then(($s) => { R.상태_전체로 = tx($s.find('.v-select__selections')[0]); note(); });
+      listCount('건수_전체로');
+
+      // ---- !1665 아이디 칩 ----
+      cy.get('.material-icons').filter((i, e) => vis(e) && tx(e) === 'add' && !e.closest('.v-dialog')).last().closest('button').click({ force: true });
+      cy.wait(2000);
+      const form = () => cy.get('body').then(($b) => {
+        const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last()[0];
+        const root = d || $b.find('input[aria-label="아이디"]').filter((i, e) => vis(e)).last().closest('form, .v-card')[0];
+        return cy.wrap(root, { log: false });
+      });
+      const idState = (key) => form().then(($f) => {
+        const inp = $f.find('input[aria-label="아이디"]').first();
+        const box = inp.closest('.v-input');
+        R[key] = { 칩: box.find('.v-chip').toArray().map(tx), 오류: box.hasClass('error--text'), 메시지: box.find('.v-messages__message').toArray().map(tx), 입력값: inp.val() };
+        note();
+      });
+      form().then(($f) => { R.추가창 = tx($f[0]).slice(0, 300); note(); });
+      form().find('input[aria-label="아이디"]').first().click({ force: true }).type('zzautochip01', { force: true });
+      form().find('input[aria-label="이름"]').first().click({ force: true });
+      cy.wait(1200);
+      idState('아이디_입력후이동');
+      // 칩 지우기 : 칩에는 닫기 단추가 없고 칸 오른쪽 「X」(지우기 아이콘)로 지움 · 없으면 Backspace 두 번
+      form().then(($f) => {
+        const box = $f.find('input[aria-label="아이디"]').first().closest('.v-input');
+        const c = box.find('.v-input__icon--clear .v-icon, .v-input__icon--clear button, .v-chip__close').first();
+        R.칩지우기 = c.length ? '지우기 아이콘' : 'Backspace';
+        if (c.length) cy.wrap(c).click({ force: true });
+        else cy.wrap(box.find('input[aria-label="아이디"]').first()).click({ force: true }).type('{backspace}{backspace}', { force: true });
+      });
+      cy.wait(800);
+      form().find('input[aria-label="아이디"]').first().click({ force: true });
+      form().find('input[aria-label="이름"]').first().click({ force: true });
+      cy.wait(1200);
+      idState('아이디_비운채이동');
+      // 취소 (저장하지 않음) : 「저장」·「취소」는 사용자 상세 패널 아래 바깥에 있음 → 화면 전체에서 찾음
+      cy.get('body').then(($b) => {
+        const c = $b.find('button').filter((i, e) => vis(e) && tx(e) === '취소' && !e.closest('.v-dialog')).last()[0];
+        R.취소단추 = !!c; note();
+        if (c) cy.wrap(c).click({ force: true }); else cy.get('body').type('{esc}');
+      });
+      cy.wait(1500);
+      cy.get('body').then(($b) => { R.취소후_패널 = tx($b.find('.v-toolbar__title, h3, .title').filter((i, e) => vis(e) && /사용자 상세|소속/.test(tx(e)))[0]); note(); });
+
+      // ---------- 판정 ----------
+      cy.then(() => {
+        note();
+        expect(R.상태목록[0], '[!1640] 상태 드롭다운 맨 앞 「전체」').to.eq('전체');
+        expect(R.상태_처음, '[!1640] 처음 상태 표시 「전체」').to.eq('전체');
+        expect(R.상태_전체로, '[!1640] 상태를 고른 뒤 「전체」 선택').to.eq('전체');
+        expect(R.건수_전체로.건수, '[!1640] 「전체」로 되돌리면 필터 해제 (처음 건수)').to.eq(R.건수_처음.건수);
+        expect(R.건수_상태선택.건수, `[!1640] 「${R.고른상태}」 결과는 전체 이하`).to.be.at.most(R.건수_처음.건수);
+        expect(R.아이디_입력후이동.칩, '[!1665] Enter 없이 이동 → 칩 1개로 확정').to.deep.eq(['zzautochip01']);
+        expect(R.아이디_입력후이동.오류, '[!1665] 값이 있으면 「필수 선택 항목입니다」 오류 없음').to.eq(false);
+        expect(R.취소단추, '(정리) 「취소」 단추로 추가 패널 닫음').to.eq(true);
+        expect(R.아이디_비운채이동.칩, '[!1665] (준비) 칩을 지웠음').to.deep.eq([]);
+        expect(R.아이디_비운채이동.메시지.join(' '), '[!1665] 비운 채 이동하면 필수 오류 유지').to.match(/필수/);
+      });
+    });
+  }
 });  
 
 //코드마지막

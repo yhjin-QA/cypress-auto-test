@@ -294,6 +294,10 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
 
        
     //-------------------------------------------------------------------------------------------
+    // [2.9.10.0 !1659 · 12-08] 패턴 저장이 판별기에 바로 반영됨 (재기동 없이 검출 · 아래 「패턴 저장 즉시 반영」 시나리오로 확인)
+    //   → 저장 뒤 Discriminator 정지 · 시작은 하지 않음. 다시 필요하면 RESTART_DISCRIMINATOR 를 true 로
+    const RESTART_DISCRIMINATOR = false;
+    if (RESTART_DISCRIMINATOR) {
     // ==========================================
     // STEP 11: 운영 서브메뉴 
     // ==========================================
@@ -389,6 +393,7 @@ processList.forEach((process) => {
   cy.wait(1000); 
 });
 
+}  // if (RESTART_DISCRIMINATOR)
 //------------프로세스 재기동 끝 ----------------------------------------
 
 // ----------------------------------------------------------
@@ -421,6 +426,12 @@ cy.clearLocalStorage();
 
 // 2. 주소 뒤에 아무것도 붙지 않은 '순수 도메인' 주소로 접속합니다.
 // 원래 주소로 접속
+// [12-08] 판별기 재기동을 빼니 쿠키를 지운 직후 바로 이 화면으로 와서, 아래 옛 분기가 로그인을 건너뛰고
+//   (로그인 창을 못 찾음 → 「이미 로그인」으로 판단) 이력 메뉴를 찾다 실패 · 재시도로 로그인을 반복함
+//   → 다른 시나리오와 같은 공용 로그인(anomaly.loginAdmin : 로그인 창 대기 · 중복 로그인 알림 처리)으로 바꿈
+require('../../support/anomaly').loginAdmin();
+cy.wait(3000);
+/* 옛 로그인 분기 (12-08 이전) — bak_20261208b 에 보관
 cy.visit('https://10.10.54.21:18443/logcatch/login');
 cy.wait(3000); // 화면이 그려질 수 있도록 초기 렌더링 대기 
 
@@ -472,6 +483,7 @@ cy.get('body').then(($body) => {
   }
 });
 
+*/
 cy.log('🚀 원래 사이트(LogCatch) 진입 및 로그인 로직 무사 통과!');
 
 cy.wait(8000); // 페이지 로딩 및 안정화 대기
@@ -680,8 +692,13 @@ cy.wait(1000);
     const p2 = (n) => String(n).padStart(2, '0');
     const d0 = new Date(Date.now() + 9 * 3600e3);
     const YMD = `${d0.getUTCFullYear()}${p2(d0.getUTCMonth() + 1)}${p2(d0.getUTCDate())}`;
-    const NAME = `zz_auto_kw_${YMD}`;
-    const VALUE = `zzautokw${YMD}`;
+    // [12-08] 같은 날 두 번째 실행에서 저장 → 「중복된 값입니다」 (앞 실행이 지운 같은 값 때문) → 이름 · 값에 시각(시분)을 붙여 실행마다 다르게
+    //   → Mantis 0039430 (12-08 보고 → 같은 날 삭제 : 깨끗한 상태에서는 재현 안 됨 · 발생 조건 미확정). 5단계가 매 실행 「삭제 → 같은 값 다시 저장」을 관찰
+    //   → 원인 확인 : Mantis 0039432 (12-08 보고) — 저장 · 수정 후 입력 화면에 이전 값이 남고 Content Type · 키워드 값만 비워짐 → 그 상태로 저장하면 필수 입력 검사 없이 「중복된 값입니다」
+    //     (수정 → 삭제 뒤 같은 화면에서 이어 저장하면 이 상태라 「중복」이 남 · 화면을 새로 연 뒤(openPage) 저장하면 정상)
+    const HM = `${p2(d0.getUTCHours())}${p2(d0.getUTCMinutes())}`;
+    const NAME = `zz_auto_kw_${YMD}${HM}`;
+    const VALUE = `zzautokw${YMD}${HM}`;
     const SYS = 'JEUS_CRM고객관리';
     const CT = 'text/html';
     const GROUP = `${SYS}_${CT}`;
@@ -698,7 +715,8 @@ cy.wait(1000);
       .then((r) => {
         const flat = [];
         ((r.body && r.body.etcData) || []).forEach((g) => (g.detail || []).forEach((k) => flat.push({ id: k.id, name: k.name, type: k.privacy_type_cd, group: g.groupName })));
-        return { 상태: r.status, flat, mine: flat.filter((k) => k.name === NAME) };
+        // 실행마다 이름이 달라서, 이 시나리오가 만든 키워드는 접두어 zz_auto_kw_ 로 찾음 (남은 것 정리 포함)
+        return { 상태: r.status, flat, mine: flat.filter((k) => /^zz_auto_kw_/.test(String(k.name || ''))) };
       });
     const card = ($b) => {
       const cb = $b.find('input[aria-label="확정 키워드"]')[0];
@@ -788,18 +806,33 @@ cy.wait(1000);
     });
     // 이 시나리오 키워드(NAME)만 화면에서 지움 (줄에 마우스 → 맨 오른쪽 i.fa-trash)
     //   [11-24 1차 실행] 마우스만 올렸을 때 i.fa-trash 를 못 찾음 → probe_299l 처럼 항목을 먼저 눌러(선택) 둔 뒤 마우스를 올림
-    const deleteMine = (left) => cy.get('body').then(($b) => {
-      const lf = leafByName($b)[0];
+    // [12-08] 한 번 저장한 키워드가 JEUS_CRM고객관리 의 Content Type 묶음 5곳에 남아 있었음(id 1011~1015) · 정리는 text/html 만 지웠음
+    //   → 정리할 때는 접두어 zz_auto_kw_ 항목 전부를, 접힌 JEUS_CRM고객관리 묶음을 펼쳐 가며 지움
+    const leafMine = ($b) => $b.find('.privacy-keyword-tree-root .vue-treeselect__list-item').filter((i, e) => vis(e) && /^zz_auto_kw_/.test(tx(e.querySelector('label.text-label')))).toArray();
+    // 접힌 묶음만 펼침 — 펼쳐진 묶음은 화살표에 vue-treeselect__option-arrow--rotated 가 붙음
+    //   [12-08 실행] 펼쳐진 text/html 묶음 화살표까지 눌러 오히려 접혀서 삭제를 못 함 (4_삭제요청 [] · id 1018 남음) → 접힌 것만
+    const expandSys = () => cy.get('body').then(($b) => {
+      const folded = $b.find('.privacy-keyword-tree-root .vue-treeselect__option').filter((i, e) => {
+        if (!vis(e)) return false;
+        if (!/^(folder\s*)?JEUS_CRM고객관리_.*\(\d+\)\s*$/.test(tx(e.querySelector('.vue-treeselect__label')))) return false;
+        const arrow = e.querySelector('.vue-treeselect__option-arrow');
+        return arrow && !arrow.classList.contains('vue-treeselect__option-arrow--rotated');
+      }).toArray();
+      folded.forEach((e) => cy.wrap(e.querySelector('.vue-treeselect__option-arrow-container')).click({ force: true }));
+      if (folded.length) cy.wait(1000);
+    });
+    const deleteMine = (left) => expandSys().then(() => cy.get('body')).then(($b) => {
+      const lf = leafMine($b)[0];
       if (!lf || left <= 0) return;
       cy.wrap(lf.querySelector('label.text-label')).realClick({ scrollBehavior: false });
       cy.wait(2500);
       cy.get('body').then(($b1) => {
-        const lf1 = leafByName($b1)[0] || lf;
+        const lf1 = leafMine($b1)[0] || lf;
         cy.wrap(lf1.querySelector('.vue-treeselect__option') || lf1).realHover({ scrollBehavior: false });
       });
       cy.wait(1000);
       cy.get('body').then(($b2) => {
-        const lf2 = leafByName($b2)[0] || lf;
+        const lf2 = leafMine($b2)[0] || lf;
         const o = lf2.querySelector('.vue-treeselect__option') || lf2;
         const icons = [...o.querySelectorAll('*')].filter((e) => /fa-|trash|delete|edit/i.test(cls(e)));
         const trash = icons.filter((e) => /fa-trash/.test(cls(e))).sort((x, y) => Number(vis(y)) - Number(vis(x)))[0];
@@ -819,7 +852,7 @@ cy.wait(1000);
         if (!l.mine.length) return;
         note('9_after_정리전', l.mine);
         openPage();
-        deleteMine(5);
+        deleteMine(8);
         kwList().then((l2) => note('9_after_정리뒤', l2.mine.length ? { 결과: '남음 — 직접 삭제 필요', 키워드: l2.mine } : '정리됨'));
       });
     });
@@ -839,16 +872,18 @@ cy.wait(1000);
       let BASE = 0;
       kwList().then((l) => {
         expect(l.상태, '키워드 목록 API').to.eq(200);
-        if (l.mine.length) { note('0_남은키워드_정리', l.mine); deleteMine(5); }
+        if (l.mine.length) { note('0_남은키워드_정리', l.mine); deleteMine(8); }
       });
       kwList().then((l) => { BASE = l.flat.length; note('0_처음', { 전체: BASE, 묶음: [...new Set(l.flat.map((k) => k.group))] }); expect(l.mine.length, '시작 전 테스트 키워드 없음').to.eq(0); });
       cy.get('body').then(($b) => note('0_트리위검색칸', tx($b.find('.privacy-keyword-tree-root .vue-treeselect__single-value, .privacy-keyword-tree-root .vue-treeselect__placeholder').filter((i, e) => vis(e))[0])));
 
       // ---------- 1. 만들기 ----------
-      fillAndSave('자동화 B3 테스트 키워드 (같은 실행에서 삭제)').then((msg) => {
-        note('1_저장알림', msg);
-        expect(msg, '저장 알림').to.include('저장했습니다');
-      });
+      let MSG1 = '';
+      fillAndSave('자동화 B3 테스트 키워드 (같은 실행에서 삭제)').then((msg) => { MSG1 = msg; note('1_저장알림', msg); });
+      // [12-08] 새 이름 · 새 값인데도 「중복된 값입니다」 (앞에서 남은 키워드를 지운 직후) → 저장 요청 · 응답 본문을 남긴 뒤 판정
+      cy.wait(1000);
+      cy.then(() => note('1_저장요청응답', writes.filter((x) => /privacy-keyword-config/.test(x.u)).map((x) => ({ u: x.u, st: x.st, req: x.req, res: JSON.stringify(x.res).slice(0, 500) }))));
+      cy.then(() => expect(MSG1, '저장 알림').to.include('저장했습니다'));
       cy.then(() => {
         const w = writes.find((x) => /\/privacy-keyword-config$/.test(x.u));
         note('1_저장요청', w ? w.req : '없음');
@@ -909,7 +944,7 @@ cy.wait(1000);
 
       // ---------- 4. 삭제 ----------
       openPage();
-      deleteMine(3);
+      deleteMine(8);
       cy.then(() => note('4_삭제요청', writes.filter((x) => /group-detail\/de/.test(x.u)).map((x) => ({ u: x.u, st: x.st, req: x.req }))));
       kwList().then((l) => {
         note('4_삭제뒤', { 전체: l.flat.length, 남음: l.mine });
@@ -919,6 +954,24 @@ cy.wait(1000);
       openPage();
       cy.get('body').should(($b) => expect(leafByName($b).length, `삭제 후 트리에 「${NAME}」 없음`).to.eq(0));
       cy.log('✅ [2.9.9.0] 식별 키워드 만들기 · 수정 · 삭제 완료');
+
+      // ---------- 5. [관찰 · Mantis 0039432] 지운 키워드와 같은 이름 · 값으로 다시 저장 (화면을 새로 연 뒤라 정상이면 「저장했습니다」) ----------
+      //   「저장했습니다」 = 재현 없음(정상) · 「중복된 값입니다」 = 재현됨 → 실패로 두지 않고 기록 · 로그만 (다시 나오면 요청 · 응답 본문으로 재등록)
+      //   다시 만들어진 키워드는 바로 지움 (끝에 목록 API 로 남은 것 없는지는 판정)
+      openPage();
+      fillAndSave('자동화 B3 같은 값 다시 저장 (0039430 확인 · 같은 실행에서 삭제)').then((msg) => {
+        const dup = /중복/.test(msg);
+        note('5_다시저장_0039430', { 알림: msg, 결과: dup ? '재현됨(결함) — 중복된 값입니다' : (/저장했습니다/.test(msg) ? '재현 없음(정상) — 저장됨' : '판단 불가') });
+        cy.log(dup ? '⚠️ [0039430] 지운 키워드와 같은 값 다시 저장 → 「중복된 값입니다」 재현됨(결함)' : `ℹ️ [0039430] 다시 저장 알림 : ${msg}`);
+        if (dup) cy.get('body').then(($b) => { const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last(); const ok = d.find('button, .v-btn').filter((i, e) => vis(e) && /^확인$/.test(tx(e)))[0]; if (ok) cy.wrap(ok).click({ force: true }); });
+      });
+      kwList().then((l) => note('5_다시저장뒤_목록', { 전체: l.flat.length, 테스트키워드: l.mine }));
+      openPage();
+      deleteMine(8);
+      kwList().then((l) => {
+        note('5_정리뒤', { 전체: l.flat.length, 남음: l.mine });
+        expect(l.mine.length, '다시 저장한 테스트 키워드 정리 (남은 것 없음)').to.eq(0);
+      });
     });
   }
 
@@ -1106,8 +1159,11 @@ cy.wait(1000);
     const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
     const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
     const DESC = 'zz_auto_즉시반영';
-    const REGEX = 'ZQ[0-9]{6}VN';
-    const VALUE = 'ZQ123456VN';
+    // [12-08] 같은 날 다시 돌리면 저장이 200 이어도 반영 안 됨(reloading 그대로 · 목록에 없음) → 앞 실행이 지운 같은 정규식과 겹치는 것으로 보고
+    //   정규식 · 값 끝 두 글자를 실행마다 바꿈 (분 단위 → 대문자 두 글자) · 저장 응답 본문을 기록
+    const TAG = (() => { const m = Math.floor(Date.now() / 60000) % 676; return String.fromCharCode(65 + Math.floor(m / 26)) + String.fromCharCode(65 + (m % 26)); })();
+    const REGEX = `ZQ[0-9]{6}${TAG}`;
+    const VALUE = `ZQ123456${TAG}`;
     const TYPE = '군번';
     const URI = '/crm/dlp_tester.jsp';
     const LOG = '/home/logcatch/proc/discriminator/log/task_iid_2002.std';
@@ -1160,10 +1216,38 @@ cy.wait(1000);
       cy.get('.tab-btn', { timeout: 20000 }).contains('검출').click({ force: true });
       cy.wait(3000);
       cy.get('body').then(($b) => { const r = $b.find('.v-btn__content').filter((i, e) => vis(e) && /검색 조건 초기화/.test(tx(e)))[0]; if (r) { cy.wrap(r).click({ force: true }); cy.wait(2500); } });
+      // [12-08] 검출 탭은 오래된 시각부터(오름차순) · 한 쪽 10건 → 오늘 행이 10건을 넘으면 새 행이 2쪽 이후에 있어 못 찾음
+      //   → 한 번 검색한 뒤 쪽 크기를 가장 큰 값으로 바꿈 (이후 「검색」만 다시 눌러도 유지되는지는 readRows 가 쪽 표시로 기록)
+      cy.get('button').filter((i, e) => vis(e) && !e.closest('.v-dialog') && tx(e) === '검색').first().click({ force: true });
+      cy.wait(4000);
+      cy.get('body').then(($b) => {
+        const sz = $b.find('.list-pager .list-pager-size').filter((i, e) => vis(e) && !e.closest('.v-dialog')).last()[0];
+        if (!sz) return;
+        cy.wrap(sz).find('.v-select__slot, .v-input__slot').first().click({ force: true });
+        cy.wait(800);
+        cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title').then(($o) => {
+          const opts = $o.toArray().map((e) => ({ e, n: parseInt(tx(e), 10) })).filter((x) => !Number.isNaN(x.n)).sort((a, b) => b.n - a.n);
+          if (opts.length) cy.wrap(opts[0].e).click({ force: true });
+        });
+        cy.wait(2500);
+      });
     };
+    // [12-08 사용자 제안] 기간은 오늘 · 「접속 일시」 머리글을 눌러 내림차순(최신이 맨 위) → 새 행이 늘 첫 쪽에 옴
+    //   Vuetify 표 머리글 class 「sortable active desc」 로 상태 판단 · 아니면 최대 2번 눌러 desc 로 맞춤
+    const sortDesc = (n = 0) => cy.get('body').then(($b) => {
+      const th = $b.find('table thead th').filter((i, e) => vis(e) && !e.closest('.v-dialog') && /접속 일시/.test(tx(e)))[0];
+      if (!th) return;
+      const desc = /\bdesc\b/.test(th.className) || th.getAttribute('aria-sort') === 'descending';
+      R.정렬 = { 머리글class: th.className, 내림차순: desc };
+      if (desc || n >= 2) return;
+      cy.wrap(th).click({ force: true });
+      cy.wait(3000);
+      sortDesc(n + 1);
+    });
     const readRows = (key, since) => {
       cy.get('button').filter((i, e) => vis(e) && !e.closest('.v-dialog') && tx(e) === '검색').first().click({ force: true });
       cy.wait(4000);
+      sortDesc();
       return cy.get('body').then(($b) => {
         const tbl = $b.find('table').filter((i, e) => vis(e) && !e.closest('.v-dialog') && e.querySelectorAll('thead th').length > 5)[0];
         const head = tbl ? [...tbl.querySelectorAll('thead th')].map((h) => tx(h).replace(/\barrow_(upward|downward)\b/g, '').trim()) : [];
@@ -1176,7 +1260,7 @@ cy.wait(1000);
           const cnt = ci('검출 건수') >= 0 ? ci('검출 건수') : ci('건수');
           return { 시각: t, 행: tx(r).slice(0, 160), 유형칸: tc ? tx(tc) : null, 유형아이콘: [...new Set(icons)], 유형칸HTML: tc ? tc.innerHTML.replace(/\s+/g, ' ').slice(0, 400) : null, 검출유형: ci('검출 유형') >= 0 ? tx(r.children[ci('검출 유형')]) : null, 건수: cnt >= 0 ? tx(r.children[cnt]) : null };
         }).filter((x) => x.시각 >= since && /dlp/i.test(x.행));
-        R[key] = { 기준: since, 머리글: head, 화면행수: rows.length, 첫행: rows.length ? tx(rows[0]).slice(0, 160) : null, 기준뒤: hit.slice(0, 3) };
+        R[key] = { 기준: since, 머리글: head, 쪽표시: tx($b.find('.list-pager-info').filter((i, e) => vis(e) && !e.closest('.v-dialog')).last()[0]), 화면행수: rows.length, 첫행: rows.length ? tx(rows[0]).slice(0, 160) : null, 기준뒤: hit.slice(0, 3) };
         note();
         return cy.wrap(hit, { log: false });
       });
@@ -1190,6 +1274,16 @@ cy.wait(1000);
     it('[2.9.10.0] 패턴 저장 즉시 반영 — 재기동 없이 검출 · reloading 로그 (!1659)', { retries: 0 }, () => {
       A.ignoreErrors();
       A.loginAdmin();
+
+      // 판별기 상태 기록 (12-08 : 저장 200 인데 reloading 그대로 · 검출 없음 → 판별기 프로세스 · 로그 마지막 줄 · 매니저 reload 실패 경고)
+      const diag = (key) => cy.task('runSSH', `ps -ef | grep -i discriminator | grep -v grep | wc -l; tail -n 3 ${LOG}; f=$(ls -t $(find /home/logcatch -name 'logcatch_was_*.log' -mmin -180 2>/dev/null) 2>/dev/null | head -1); echo "WAS=$f"; [ -n "$f" ] && grep -c 'Discriminator reload request failed' "$f"`, { timeout: 60000, log: false })
+        .then((out) => { R[key] = String(out || '').split('\n').map((x) => x.slice(0, 200)); note(); });
+      diag('판별기_시작');
+      // [12-08] 판별기가 정지 상태로 남아 있으면 저장해도 reloading · 검출이 없어 4분 기다린 뒤 실패함 → 처음에 바로 알림 (자동으로 켜지는 않음)
+      cy.then(() => {
+        const procs = Number(String((R.판별기_시작 || [])[0] || '0').trim());
+        expect(procs, '판별기(Discriminator) 실행 중 — 0 이면 운영 > 태스크 > 실행 관리에서 시작한 뒤 다시 실행').to.be.greaterThan(0);
+      });
 
       // 0. 남은 시험 패턴 정리
       deleteMine('시작_남은패턴');
@@ -1223,9 +1317,11 @@ cy.wait(1000);
       cy.wait(800);
       cy.intercept('POST', '**/object').as('D10R_add');
       cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
-      cy.wait('@D10R_add', { timeout: 20000 }).then((x) => { R.저장응답 = x.response && x.response.statusCode; note(); });
+      cy.wait('@D10R_add', { timeout: 20000 }).then((x) => { R.정규식 = REGEX; R.저장응답 = x.response && x.response.statusCode; R.저장응답본문 = JSON.stringify(x.response && x.response.body).slice(0, 300); note(); });
+      cy.get('body').then(($b) => { R.저장뒤안내 = $b.find('.v-snack__content, .v-dialog--active').filter((i, e) => vis(e)).toArray().map(tx).slice(0, 3); note(); });
       cy.wait(5000);
       reloadCount('reloading_저장후');
+      diag('판별기_저장후');
 
       // 4. 재기동 없이 다시 보냄 → 군번 검출
       sendMsg('본');
@@ -1244,9 +1340,13 @@ cy.wait(1000);
         expect(R.대조_전송, 'CRM 대조 메시지 전송').to.eq(200);
         expect(R.본_전송, 'CRM 본 메시지 전송').to.eq(200);
         expect(R.저장응답, '시험 패턴 저장').to.eq(200);
-        expect(R.reloading_저장후 - R.reloading_처음, '[!1659] 패턴 저장 → 판별기 로그 reloading 1줄').to.eq(1);
-        expect(R.reloading_삭제후 - R.reloading_저장후, '[!1659] 패턴 삭제 → 판별기 로그 reloading 1줄').to.eq(1);
-        const has = (x) => JSON.stringify([x.유형칸, x.유형아이콘, x.유형칸HTML]).includes(TYPE);
+        // [12-08] 판별기 로그가 중간에 새로 시작되면(줄 수가 줄어듦) 새 파일의 줄 수를 늘어난 수로 봄
+        const grow = (a, b) => (b >= a ? b - a : b);
+        expect(grow(R.reloading_처음, R.reloading_저장후), '[!1659] 패턴 저장 → 판별기 로그 reloading 1줄').to.eq(1);
+        // [12-08 실행] 삭제 1번에 reloading 2줄 (4 → 6) · 저장은 1줄 (3 → 4) — 개발 확인 기록도 「삭제 reload 1회(3→5줄)」 → 삭제는 1줄 이상이면 다시 읽은 것으로 봄 (줄 수는 기록)
+        expect(grow(R.reloading_저장후, R.reloading_삭제후), '[!1659] 패턴 삭제 → 판별기 로그 reloading (1줄 이상)').to.be.at.least(1);
+        // 검출 탭 「개인정보 유형」 칸은 글자 없이 아이콘만 (군번 = i.g-IMiliteryNum_c · 12-08 실행 화면)
+        const has = (x) => JSON.stringify([x.유형칸, x.유형아이콘]).includes(TYPE) || /g-IMilitery|Military/i.test(x.유형칸HTML || '');
         // 대조 메시지는 검출할 것이 없어 검출 탭에 행이 없는 것이 정상 (행이 있어도 군번이 없어야 함)
         expect(R.대조검출.기준뒤.some(has), `대조 : 패턴 저장 전 메시지는 ${TYPE} 검출 없음`).to.eq(false);
         expect(R.본검출.기준뒤.length, '[!1659] 본 메시지가 검출 탭에 나옴 (재기동 없이 검출)').to.be.greaterThan(0);

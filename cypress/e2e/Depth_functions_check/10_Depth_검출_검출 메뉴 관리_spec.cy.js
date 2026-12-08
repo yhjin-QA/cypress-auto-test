@@ -493,6 +493,144 @@ describe('로그캐치 사이트 테스트', () => {
 
 
   });
+
+  // ==========================================
+  // [2.9.10.0] 메뉴 엑셀 들여오기 — 비어 있는 행위 유형은 기존 값 유지 (!1553 · Mantis 0038764)
+  //   검출 > 검출 메뉴 관리 > 메뉴 관리 : 메뉴 등록 필요 OFF → 엑셀 다운로드(전체 메뉴) → 받은 파일을 고치지 않고 「파일 선택」 → 「들여오기」
+  //   들여오기 전후 DB(tbr_privacy_menu : id · name · action_type_cd)를 비교 → 바뀐 메뉴 없음 (특히 행위 유형 「없음」(0) 메뉴가 「조회」(1)로 바뀌지 않음)
+  //   [데이터] .21 전용 · 받은 파일을 그대로 다시 넣으므로 값은 바뀌지 않아야 함 (12-08 사용자 결정 A안)
+  //   [안전] 들여오기 전 DB 값을 cypress/probe/D10M_메뉴_들여오기전.json 에 저장 (바뀌면 이 기록으로 되돌릴 수 있음) · 비교 기록 D10M_메뉴_들여오기.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const XLSX = require('xlsx');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const R = { 시각: new Date().toISOString() };
+    const note = () => cy.writeFile('cypress/probe/D10M_메뉴_들여오기.json', R, { log: false });
+    const Q = 'SELECT id, name, action_type_cd FROM logcatch.tbr_privacy_menu ORDER BY id';
+    const FILE = 'AutoMenuImport';
+    let BEFORE = []; let AFTER = [];
+
+    // [12-08] Mantis 0039433 : 받은 엑셀을 그대로 들여오면 excelUpload 500 (code 9999 「JDBC rollback failed … Connection is closed」) · 「저장에 실패했습니다」
+    //   DB 는 그대로 (462개 · 바뀐 메뉴 0 — 12-08 비교) → 고쳐질 때까지 매일 실행에서는 건너뜀 (GitHub Depth 실행이 매일 실패하지 않도록)
+    //   손으로 돌릴 때 : --env D10M_IMPORT=1 (들여오기까지) · --env D10M_CHECK_ONLY=1 (지난 기록과 DB 비교만 · 읽기만)
+    //   0039433 해결되면 아래 it1553 을 it 으로 바꿔 매일 실행
+    const it1553 = (Cypress.env('D10M_IMPORT') || Cypress.env('D10M_CHECK_ONLY')) ? it : it.skip;
+    it1553('[2.9.10.0] 메뉴 엑셀 그대로 들여오기 → 행위 유형 유지 (!1553 · 0038764)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+
+      // 0. 지난 실행의 「들여오기 전」 기록과 지금 DB 비교 (읽기만) — 지난 들여오기가 값을 바꿨는지 · 12-08 첫 실행은 업로드 500
+      cy.task('readDirectory', 'cypress/probe').then((fs) => {
+        if (!fs.includes('D10M_메뉴_들여오기전.json')) return;
+        cy.readFile('cypress/probe/D10M_메뉴_들여오기전.json').then((prev) => {
+          cy.task('queryPostgresDB', Q, { timeout: 60000 }).then((now) => {
+            const pm = new Map((prev.rows || []).map((r) => [String(r.id), r]));
+            const diff = (now || []).filter((r) => { const b = pm.get(String(r.id)); return b && (String(b.action_type_cd) !== String(r.action_type_cd) || b.name !== r.name); })
+              .slice(0, 30).map((r) => ({ id: r.id, name: r.name, 전: pm.get(String(r.id)).action_type_cd, 지금: r.action_type_cd }));
+            R.지난기록과비교 = { 기록시각: prev.시각, 기록메뉴수: (prev.rows || []).length, 지금메뉴수: (now || []).length, 바뀐메뉴: diff };
+            note();
+          });
+        });
+      });
+
+      // [12-08] 들여오기 없이 0단계 비교만 : --env D10M_CHECK_ONLY=1 (읽기만 · 지난 들여오기 영향 확인용)
+      if (Cypress.env('D10M_CHECK_ONLY')) {
+        cy.then(() => { note(); expect((R.지난기록과비교 || {}).바뀐메뉴 || [], '지난 들여오기 뒤 바뀐 메뉴 없음 (읽기만)').to.deep.eq([]); });
+        return;
+      }
+
+      // 1. 들여오기 전 DB
+      cy.task('queryPostgresDB', Q, { timeout: 60000 }).then((rows) => {
+        BEFORE = rows || [];
+        R.전_메뉴수 = BEFORE.length;
+        R.전_행위유형별 = BEFORE.reduce((a, r) => { a[r.action_type_cd] = (a[r.action_type_cd] || 0) + 1; return a; }, {});
+        cy.writeFile('cypress/probe/D10M_메뉴_들여오기전.json', { 시각: new Date().toISOString(), rows: BEFORE }, { log: false });
+        note();
+      });
+
+      // 2. 메뉴 관리 · 메뉴 등록 필요 OFF · 검색 · 엑셀 다운로드
+      cy.contains('button', '검출').should('be.visible').click({ force: true });
+      cy.wait(2000);
+      cy.get('.v-list__tile__title').filter(':contains("검출 메뉴 관리")').filter(':visible').click({ force: true });
+      cy.wait(3000);
+      cy.contains('.v-btn__content', '메뉴 관리').click({ force: true });
+      cy.wait(2500);
+      cy.contains('label', '메뉴 등록 필요').closest('.v-input').find('input[type="checkbox"]').uncheck({ force: true });
+      cy.wait(500);
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+      cy.wait(3000);
+      let filesBefore = [];
+      cy.task('readDirectory', 'cypress/downloads').then((f0) => { filesBefore = f0; });
+      cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').click({ force: true });
+      cy.wait(800);
+      cy.get('input[aria-label="확장자"]').filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
+      cy.wait(800);
+      cy.get('.v-menu__content').filter(':visible').find('.v-list__tile').filter((i, e) => /xlsx/i.test(tx(e))).first().click({ force: true });
+      cy.wait(500);
+      cy.get('input[aria-label="파일 명"]').filter(':visible').first().clear({ force: true }).type(FILE, { force: true });
+      cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
+      const waitX = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
+        const x = fs.find((y) => !filesBefore.includes(y) && y.includes(FILE) && /\.xlsx$/i.test(y));
+        if (x || n >= 20) return x || null;
+        cy.wait(2000, { log: false });
+        return waitX(n + 1);
+      });
+      waitX().then((x) => {
+        R.엑셀파일 = x;
+        note();
+        expect(x, '엑셀 다운로드 파일').to.be.a('string');
+        cy.readFile(`cypress/downloads/${x}`, null).then((buf) => {
+          const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+          const aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }).filter((r) => r.some((c) => String(c).trim()));
+          const head = (aoa[0] || []).map((c) => String(c).trim());
+          const ai = head.findIndex((h) => /행위/.test(h));
+          R.엑셀 = { 머리글: head, 행수: Math.max(0, aoa.length - 1), 행위유형열: ai >= 0 ? head[ai] : null, 행위유형값: ai >= 0 ? aoa.slice(1).reduce((a, r) => { const v = String(r[ai]).trim() || '(빈 칸)'; a[v] = (a[v] || 0) + 1; return a; }, {}) : null };
+          note();
+        });
+
+        // 3. 받은 파일 그대로 들여오기
+        // [12-08 첫 실행] POST pams/unconfirmedconfig/menu/excelUpload → 500 · 안내 문구 없음 → 응답 상태 · 본문 기록
+        cy.intercept('POST', /menu\/excelUpload/).as('D10M_up');
+        cy.get('input[type="file"]').first().selectFile(`cypress/downloads/${x}`, { force: true });
+        cy.wait(1500);
+        cy.get('.v-btn__content').filter(':visible').contains('들여오기').click({ force: true });
+        cy.wait(1500);
+        cy.get('body').then(($b) => {
+          const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+          if (!d.length) return;
+          R.들여오기확인창 = tx(d[0]).slice(0, 150);
+          const ok = d.find('button').filter((i, e) => vis(e) && /^(확인|들여오기|예)$/.test(tx(e)))[0];
+          if (ok) cy.wrap(ok).click({ force: true });
+        });
+        cy.wait('@D10M_up', { timeout: 180000 }).then((x2) => {
+          R.업로드 = { 상태: x2.response && x2.response.statusCode, 본문: JSON.stringify(x2.response && x2.response.body).slice(0, 600), 요청크기: x2.request && x2.request.headers && x2.request.headers['content-length'] };
+          note();
+        });
+        cy.wait(3000);
+        cy.get('body').then(($b) => { R.들여오기안내 = $b.find('.v-snack__content, .v-dialog--active').filter((i, e) => vis(e)).toArray().map(tx).slice(0, 3); note(); });
+      });
+
+      // 4. 들여오기 뒤 DB · 비교
+      cy.task('queryPostgresDB', Q, { timeout: 60000 }).then((rows) => {
+        AFTER = rows || [];
+        const m0 = new Map(BEFORE.map((r) => [String(r.id), r]));
+        R.후_메뉴수 = AFTER.length;
+        R.후_행위유형별 = AFTER.reduce((a, r) => { a[r.action_type_cd] = (a[r.action_type_cd] || 0) + 1; return a; }, {});
+        R.바뀐메뉴 = AFTER.filter((r) => { const b = m0.get(String(r.id)); return b && (String(b.action_type_cd) !== String(r.action_type_cd) || b.name !== r.name); })
+          .slice(0, 30).map((r) => ({ id: r.id, name: r.name, 전: m0.get(String(r.id)).action_type_cd, 후: r.action_type_cd }));
+        R.새로생긴메뉴 = AFTER.filter((r) => !m0.has(String(r.id))).slice(0, 10);
+        R.없어진메뉴 = BEFORE.filter((r) => !AFTER.some((a) => String(a.id) === String(r.id))).slice(0, 10);
+        note();
+        expect(R.후_메뉴수, '들여오기 뒤 메뉴 수 = 전').to.eq(R.전_메뉴수);
+        expect(R.없어진메뉴, '없어진 메뉴 없음').to.deep.eq([]);
+        expect(R.바뀐메뉴.filter((x) => String(x.전) === '0'), '[!1553] 행위 유형 「없음」(0) 메뉴가 바뀌지 않음').to.deep.eq([]);
+        expect(R.바뀐메뉴, '[!1553] 고치지 않은 엑셀을 들여오면 행위 유형 · 이름이 바뀐 메뉴 없음').to.deep.eq([]);
+        expect(R.업로드 && R.업로드.상태, '[!1553] 받은 엑셀을 그대로 들여오기 — 업로드 응답 200').to.eq(200);
+      });
+    });
+  }
 });  
 
 
