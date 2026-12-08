@@ -489,7 +489,11 @@ describe('로그캐치 사이트 테스트', () => {
       cy.contains('button', '점검').click({ force: true });
       cy.contains('.side-sub-menu-title', '이상행위 대시보드').should('be.visible').click({ force: true });
       cy.url({ timeout: 15000 }).should('include', '/inspection/anomalyMonitoringDashboard');
-      cy.contains(/모니터링 대시보드/).should('be.visible');
+      // [2.9.11.0 !1675] 사이드 메뉴 이름도 「모니터링 대시보드」 가 되어 contains 가 닫힌 메뉴(숨김) 항목을 집음 → 펼침 메뉴 밖 보이는 글자만
+      cy.get('body').should(($b) => {
+        const hit = $b.find('*').filter((i, e) => !e.closest('.v-menu__content') && !e.children.length && /모니터링 대시보드/.test(e.textContent) && !!(e.offsetWidth || e.offsetHeight)).length;
+        expect(hit, '화면에 「모니터링 대시보드」 제목').to.be.greaterThan(0);
+      });
 
       // 1) 요약 카드
       ['최근 7일 개인정보 사용', '오늘 접속기록', '개인정보 사용자'].forEach((l) => cy.contains(l).should('be.visible'));

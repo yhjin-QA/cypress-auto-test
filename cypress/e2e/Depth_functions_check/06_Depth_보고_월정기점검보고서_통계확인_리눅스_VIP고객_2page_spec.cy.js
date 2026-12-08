@@ -611,7 +611,8 @@ cy.get('.apexcharts-legend').eq(0).find('.apexcharts-legend-text').each(($legend
       deleteAllReports();
 
       // 3. 마지막으로 정말 다 사라졌는지 최종 검증합니다.
-      cy.contains('a', 'Depth검증용 보고서_auto').should('not.exist');
+      // [12-08] 남의 보고서(확장자약식의 「Depth검증용 보고서_auto」)를 보던 줄 → 이 스펙이 지운 자기 보고서로 확인
+      cy.contains('a', 'Depth통계확인_auto').should('not.exist');
       cy.wait(1000);
       //-----------------------------------------------------------------------------------
 

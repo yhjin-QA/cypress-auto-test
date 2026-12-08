@@ -215,6 +215,8 @@ const readLog = (planId, retry = 2) => cy.task('runSSH', logCmd(planId), { timeo
 
 // [2026-12-01 보류] Mantis 0039010 미해결 (2.9.10.0 : 메타정보 수집 bean 생성 오류 5건 · 결과 0건 · 태스크 Success) → 해결될 때까지 전체 skip
 //   1~4 단계 모두 건너뜀 (탐색 정책 · 플랜을 만들지 않음). 해결되면 describe.skip → describe 로 복원
+// [12-08 · 2.9.11.0 .21] 0039010 재현됨 — bean 오류 로그는 사라졌으나 탐색 결과 스키마·테이블·컬럼 0건 · 태스크 Success (재오픈, 윤호 확인)
+//   → 다시 skip. 2.9.12.0 에서 재확인 : 그때 describe.skip → describe 로 바꿔 실행 (결과가 생기면 통과)
 describe.skip('05_Depth_자산_개인정보탐색', () => {
   A.ignoreErrors();
   beforeEach(() => {

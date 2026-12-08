@@ -402,6 +402,16 @@ jobs:
           "@
           $dummyContent | Out-File -FilePath "$dir/dummy.json" -Encoding UTF8
 
+      - name: "Create cypress.env.json (secret CYPRESS_ENV_JSON)"
+        env:
+          CYPRESS_ENV_JSON: ${{ secrets.CYPRESS_ENV_JSON }}
+        run: |
+          # [2026-12-08] GitLab 다국어 확인(01 · 09)이 관리자 비밀번호를 cypress.env.json 에서 읽음 (Basic · Depth 워크플로와 같은 방식)
+          if ([string]::IsNullOrWhiteSpace($env:CYPRESS_ENV_JSON)) { Write-Host "::warning::Secret CYPRESS_ENV_JSON is empty - specs that read passwords from cypress.env.json will fail to log in"; exit 0 }
+          try { $null = $env:CYPRESS_ENV_JSON | ConvertFrom-Json } catch { Write-Host "::error::Secret CYPRESS_ENV_JSON is not valid JSON"; exit 1 }
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'cypress.env.json'), $env:CYPRESS_ENV_JSON, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "cypress.env.json created"
+
       - name: Cypress Run
         id: cypress
         env:
@@ -437,7 +447,7 @@ jobs:
 
           # 💡 Cypress 실행 결과를 cypress.log에 저장하고, 에러가 나더라도 다음 줄로 넘어가도록 처리합니다.
           $ErrorActionPreference = "Continue"
-          cmd /c "chcp 65001 & npx cy2 run --record --spec $specPath --browser chrome --parallel --ci-build-id ${{ github.ref_name }}-${{ github.run_id }}-UI 2>&1" | Out-File -FilePath cypress.log -Encoding UTF8
+          cmd /c "chcp 65001 & npx cy2 run --record --env TARGET_HOST=10.10.54.71 --spec $specPath --browser chrome --parallel --ci-build-id ${{ github.ref_name }}-${{ github.run_id }}-UI 2>&1" | Out-File -FilePath cypress.log -Encoding UTF8
           # 로그 출력
           Get-Content cypress.log
 
@@ -482,6 +492,10 @@ jobs:
           path: run_url.txt
           retention-days: 1
           if-no-files-found: ignore
+
+      - name: "Remove cypress.env.json"
+        if: always()
+        run: Remove-Item -Path "cypress.env.json" -Force -ErrorAction SilentlyContinue
 
       - name: Copy JSON to visible directory
         if: always()
@@ -541,6 +555,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: "Create cypress.env.json (secret CYPRESS_ENV_JSON)"
+        env:
+          CYPRESS_ENV_JSON: ${{ secrets.CYPRESS_ENV_JSON }}
+        run: |
+          # [2026-12-08] GitLab 다국어 확인(01 · 09)이 관리자 비밀번호를 cypress.env.json 에서 읽음 (Basic · Depth 워크플로와 같은 방식)
+          if ([string]::IsNullOrWhiteSpace($env:CYPRESS_ENV_JSON)) { Write-Host "::warning::Secret CYPRESS_ENV_JSON is empty - specs that read passwords from cypress.env.json will fail to log in"; exit 0 }
+          try { $null = $env:CYPRESS_ENV_JSON | ConvertFrom-Json } catch { Write-Host "::error::Secret CYPRESS_ENV_JSON is not valid JSON"; exit 1 }
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'cypress.env.json'), $env:CYPRESS_ENV_JSON, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "cypress.env.json created"
+
       - name: Cypress Run (Restart Task Spec)
         run: |
           # 1. 초기 설정 및 설치
@@ -572,7 +596,7 @@ jobs:
           Write-Host "🚀 [Job 2] 단독 실행 파일: $targetSpec"
 
           # 실행 시 변수를 따옴표로 감싸서 공백/한글 이슈 방지
-          cmd /c "chcp 65001 & npx cy2 run --record --spec `"$targetSpec`" --browser chrome --group 'Restart-Job' --ci-build-id ${{ github.ref_name }}-${{ github.run_id }}-UI 2>&1" | Out-File -FilePath cypress_restart.log -Encoding UTF8
+          cmd /c "chcp 65001 & npx cy2 run --record --env TARGET_HOST=10.10.54.71 --spec `"$targetSpec`" --browser chrome --group 'Restart-Job' --ci-build-id ${{ github.ref_name }}-${{ github.run_id }}-UI 2>&1" | Out-File -FilePath cypress_restart.log -Encoding UTF8
          
           Get-Content cypress_restart.log
 
@@ -588,6 +612,10 @@ jobs:
                 exit 1
              }
            }
+      - name: "Remove cypress.env.json"
+        if: always()
+        run: Remove-Item -Path "cypress.env.json" -Force -ErrorAction SilentlyContinue
+
       - name: Copy JSON to visible directory
         if: always()
         run: |

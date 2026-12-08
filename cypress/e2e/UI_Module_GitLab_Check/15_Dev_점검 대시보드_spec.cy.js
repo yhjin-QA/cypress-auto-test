@@ -105,7 +105,8 @@ describe('로그캐치 사이트 테스트', () => {
 // STEP 12: 점검(대시보드) 서브메뉴
 // ==========================================
 // [2.9.9.0] 관리자 로그인 첫 화면 = 점검 > 이상행위 대시보드 (!1453)
-cy.url({ timeout: 15000 }).should('include', '/inspection/anomalyMonitoringDashboard');
+// [2.9.11.0 !1675] 점검 > 「모니터링 대시보드」로 분리 · 주소 /inspection/monitoringDashboard (이전 anomalyMonitoringDashboard)
+cy.url({ timeout: 15000 }).should('match', /\/inspection\/(anomalyMonitoring|monitoring)Dashboard/);
 cy.log('🚀 점검 탭 클릭');
 cy.contains('button', '점검').click({ force: true });
 // [2.9.9.0] 로그인 첫 화면이 이상행위 대시보드로 바뀌고, '점검'을 누르면 하위 메뉴(점검 대시보드 / 이상행위 대시보드)가 열림
@@ -165,13 +166,40 @@ cy.get('.c-interval-progress-bar').filter(':visible').within(() => {
 // ------------------------------------------
 // 요약 위젯 (상단 작은 카드 6개)
 // ------------------------------------------
+// [12-08] 화면에 있는 KPI · 차트 카드 제목을 먼저 기록 (cypress/probe/G15_위젯.json) — 신규 설치 직후(통계 미생성)인지 구분용
+cy.get('body').then(($b) => {
+  const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const t = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  cy.writeFile('cypress/probe/G15_위젯.json', {
+    시각: new Date().toISOString(),
+    대상: Cypress.config('baseUrl'),
+    KPI제목: $b.find('.kpi-card-caption').filter((i, e) => vis(e)).toArray().map(t),
+    카드제목: $b.find('.v-card__title').filter((i, e) => vis(e)).toArray().map(t),
+    위젯수: $b.find('#customDashboard .eslee-widget-card').filter((i, e) => vis(e)).length,
+  }, { log: false });
+});
 // 이상행위 발생 건수 KPI 카드
-cy.contains('.kpi-card-caption', '이상행위 발생 건수').should('be.visible')
-  .closest('.box-basic-chart-container').within(() => {
-    cy.get('.kpi-icon-wrapper .fa-bell').should('exist');
-    cy.get('.kpi-card-value b').invoke('text').should('match', /^\d+$/);
-    cy.get('.kpi-card-unit').should('have.text', '건');
-  });
+// [12-08] 신규 설치 등 통계 테이블이 아직 없으면 위쪽 작은 카드 6개가 모두 「아직 통계 테이블이 생성되지 않았습니다.」 (정상 — .71 화면 확인)
+//   → KPI 카드가 하나도 없고 미생성 안내만 있으면 KPI 확인은 건너뜀. KPI 카드가 하나라도 있으면 「이상행위 발생 건수」 는 반드시 있어야 함
+const NOT_CREATED = '아직 통계 테이블이 생성되지 않았습니다';
+cy.get('body').then(($b) => {
+  const kpi = $b.find('.kpi-card-caption:visible').length;
+  const nc = $b.find(`#customDashboard p:contains("${NOT_CREATED}")`).filter(':visible').length;
+  if (!kpi && nc) {
+    // [12-08 관찰] 신규 설치 직후(통계 테이블 생성 전)에는 KPI 6개도 미생성 안내 — 정상 동작 (윤호 확인)
+    //   이전 빌드에서 통과한 것은 설치 뒤 릴리즈 · 이슈 확인으로 통계가 쌓인 상태에서 다시 돌렸기 때문 (제품 변경 아님)
+    const msg = `⚠️ 관찰: 신규 설치 직후 통계 테이블 생성 전 — KPI 미생성 (KPI 카드 0 · 미생성 안내 ${nc}개)`;
+    cy.log(msg);
+    cy.readFile('cypress/probe/G15_위젯.json', { log: false }).then((o) => cy.writeFile('cypress/probe/G15_위젯.json', { ...o, 관찰_KPI: msg }, { log: false }));
+    return;
+  }
+  cy.contains('.kpi-card-caption', '이상행위 발생 건수').should('be.visible')
+    .closest('.box-basic-chart-container').within(() => {
+      cy.get('.kpi-icon-wrapper .fa-bell').should('exist');
+      cy.get('.kpi-card-value b').invoke('text').should('match', /^\d+$/);
+      cy.get('.kpi-card-unit').should('have.text', '건');
+    });
+});
 
 // ------------------------------------------
 // 차트 카드 제목 (6종)
@@ -223,7 +251,9 @@ cy.get('#customDashboard .eslee-widget-card').filter(':visible').each(($card) =>
 // 이상행위 유형별 현황 - 차트가 그려졌는지 + 데이터 없을 때 안내 문구
 cy.contains('.v-card__title', '이상행위 유형별 현황')
   .parents('.widget_content')
-  .within(() => {
+  .within(($w) => {
+    // [12-08] 통계 테이블 미생성이면 차트 대신 안내 문구 (위 위젯 본문 검증에서 경고 아이콘까지 확인함)
+    if ($w.find('p:contains("아직 통계 테이블이 생성되지 않았습니다")').length) { cy.log('⚠️ [이상행위 유형별 현황] 통계 테이블 미생성'); return; }
     cy.get('#apex-chart svg.apexcharts-svg').should('exist');
     cy.get('svg').then(($svg) => {
       // 데이터가 있으면 문구가 없으므로 조건부 확인
@@ -252,12 +282,16 @@ cy.log('✅ 점검 대시보드 출력 및 차트 타이틀 확인 완료');
       cy.log('🚀 점검 > 이상행위 대시보드');
       cy.contains('button', '점검').click({ force: true });
       cy.contains('.side-sub-menu-title', '점검 대시보드').should('be.visible');
-      cy.contains('.side-sub-menu-title', '이상행위 대시보드').should('be.visible').click({ force: true });
+      cy.contains('.side-sub-menu-title', /^\s*(이상행위 대시보드|모니터링 대시보드)\s*$/).should('be.visible').click({ force: true });
       cy.wait(5000);
-      cy.url().should('include', '/inspection/anomalyMonitoringDashboard');
-      _crumb('이상행위 대시보드');
+      cy.url().should('match', /\/inspection\/(anomalyMonitoring|monitoring)Dashboard/);
+      cy.get('.v-breadcrumbs').filter(':visible').invoke('text').should('match', /이상행위 대시보드|모니터링 대시보드/);
       // 켜진 이상행위 정책이 없으면 「접속기록 모니터링 대시보드」 — 어느 쪽이든 「모니터링 대시보드」
-      cy.contains(/모니터링 대시보드/).should('be.visible');
+      // [2.9.11.0 !1675] 사이드 메뉴 이름도 「모니터링 대시보드」 가 되어 contains 가 닫힌 메뉴(숨김) 항목을 집음 → 펼침 메뉴 밖 보이는 글자만
+      cy.get('body').should(($b) => {
+        const hit = $b.find('*').filter((i, e) => !e.closest('.v-menu__content') && !e.children.length && /모니터링 대시보드/.test(e.textContent) && !!(e.offsetWidth || e.offsetHeight)).length;
+        expect(hit, '화면에 「모니터링 대시보드」 제목').to.be.greaterThan(0);
+      });
       ['사용자별 개인정보 사용량 TOP 10', '부서별 개인정보 사용량 TOP 10', '업무시스템별 개인정보 사용량 TOP 10']
         .forEach((p) => cy.contains(p).scrollIntoView().should('be.visible'));
       cy.then(() => {

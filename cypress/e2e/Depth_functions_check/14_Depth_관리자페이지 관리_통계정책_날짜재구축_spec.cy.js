@@ -150,6 +150,36 @@ describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축 — �
   let T = { y: Number(TSTR.slice(0, 4)), m: Number(TSTR.slice(5, 7)), d: Number(TSTR.slice(8, 10)) };
   const setDate = (ds) => { TSTR = ds; T = { y: Number(ds.slice(0, 4)), m: Number(ds.slice(5, 7)), d: Number(ds.slice(8, 10)) }; };
   const num = (v) => Number(String(v || '').replace(/,/g, '')) || 0;
+
+  // [12-08 C안] 빌드가 바뀔 때마다 한 번만 실제 재구축 (통계 데이터를 매일 다시 쓰지 않도록 — 06 보고 통계확인 등 영향 방지)
+  //   - 서버 버전(/logcatch/api/v1/version)을 저장소 밖 파일에 기록 : 러너는 checkout(clean: true)마다 저장소 안 파일이 지워짐
+  //     러너 = <_work>/logcatch-cypress-state/ · 로컬 = C:\Users\user\logcatch-cypress-state\ (프로젝트 폴더 두 단계 위)
+  //   - 같은 버전이면 건너뜀(pending) · 통과했을 때만 기록(실패하면 다음 실행에서 다시) · --env STATS_REBUILD=1 이면 항상 실행
+  const STATE_DIR = '../../logcatch-cypress-state';
+  const STATE = `${STATE_DIR}/D14S_마지막빌드.json`;
+  let BUILD = '';
+  before(function () {
+    cy.request({ url: '/logcatch/api/v1/version', failOnStatusCode: false }).then((res) => {
+      BUILD = JSON.stringify(res.body || '').slice(0, 300);
+      R2.서버버전 = BUILD;
+      cy.task('readDirectory', STATE_DIR).then((files) => {
+        if (!files.includes('D14S_마지막빌드.json')) { R2.빌드판단 = '기록 없음 → 실행'; note2(); return; }
+        cy.readFile(STATE).then((st) => {
+          R2.이전기록 = st;
+          const force = String(Cypress.env('STATS_REBUILD') || '') === '1';
+          if (BUILD && st && st.버전 === BUILD && !force) {
+            // 건너뛸 때도 기록을 먼저 남기고(쓰기 완료 뒤) 건너뜀 — 바로 skip 하면 줄 서 있던 기록이 실행되지 않음
+            R2.빌드판단 = `이 빌드는 이미 확인함 (${st.확인일}) → 건너뜀`;
+            cy.log(`⏭ 통계 정책 날짜 재구축 : 이 빌드는 ${st.확인일} 에 확인함 — 건너뜀 (다시 하려면 --env STATS_REBUILD=1)`);
+            cy.writeFile('cypress/probe/D14S_재구축_건너뜀.json', { 시각: R2.시각, 서버버전: BUILD, 빌드판단: R2.빌드판단, 이전기록: st }, { log: false })
+              .then(() => this.skip());
+            return;
+          }
+          R2.빌드판단 = force ? 'STATS_REBUILD=1 → 실행' : '빌드 바뀜 → 실행'; note2();
+        });
+      });
+    });
+  });
   const rowOf = (id) => cy.get('.policy-table tbody tr').filter((i, e) => vis(e) && tx(e.querySelector('.policy-id-cell')) === String(id)).first();
   const snapRow = (id) => cy.get('body').then(($b) => {
     const tr = $b.find('.policy-table tbody tr').filter((i, e) => vis(e) && tx(e.querySelector('.policy-id-cell')) === String(id))[0];
@@ -286,5 +316,16 @@ describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축 — �
       expect(R2.대상_새기록.some((r) => Number(String(r.영향행수).replace(/,/g, '')) > 0), `[!1633] 접속기록 기반 정책(${R2.대상.분류}) ${TSTR} 하루치 재집계 영향 행 수 > 0`).to.eq(true);
       expect(R2.비교_새기록, '[!1633] 고르지 않은 정책에는 그 날짜 재구축 기록 없음').to.deep.eq([]);
     });
+    // [12-08 A안] 재구축 값 ≠ 그날 정기 실행 값이면 경고만 (늦게 들어온 접속기록 등으로 통계가 바뀜 → 다음 날 보고 통계확인 숫자가 달라질 수 있음)
+    cy.then(() => {
+      const re = Math.max(0, ...R2.대상_새기록.map((r) => num(r.영향행수)));
+      const bt = Math.max(0, ...(R2.정기실행_그날 || []).map((r) => num(r.영향행수)));
+      R2.재구축값 = re; R2.정기실행값 = bt;
+      R2.경고 = re === bt ? '' : `통계 데이터가 바뀜 : ${TSTR} 재구축 ${re} ≠ 정기 실행 ${bt} — 이후 보고 통계확인 숫자가 달라질 수 있음`;
+      note2();
+      if (R2.경고) cy.log(`⚠️ ${R2.경고}`);
+    });
+    // 통과했을 때만 이 빌드 확인 기록
+    cy.then(() => cy.writeFile(STATE, { 버전: BUILD, 확인일: new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' '), 날짜: TSTR, 정책: R2.대상 && R2.대상.id, 재구축값: R2.재구축값, 정기실행값: R2.정기실행값 }));
   });
 });

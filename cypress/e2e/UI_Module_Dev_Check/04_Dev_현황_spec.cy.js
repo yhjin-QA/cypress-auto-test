@@ -2026,17 +2026,9 @@ cy.get('th.column').contains('전 기간 대비').should('be.visible');
     cy.log('✅ 관리 - 데이터 시각화 관리 - [차트 관리] 출력 확인 완료');
 
   
-    // 관리 > 데이터 시각화 관리  > [통계 모듈 관리] 탭 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('통계 모듈 관리').last().click({ force: true });
-    cy.wait(3000);
-    cy.log('--- 화면 검증 시작 ---');
-    // 설명: 'v-icon'이면서 동시에 'fa-plus' 클래스를 가진 요소를 찾고, 현재 눈에 보이는(:visible) 상태인지 확인
-    cy.get('.v-icon.fa-plus').filter(':visible').should('be.visible');
-    // 설명: 'fa-search' 클래스를 가진 돋보기 아이콘이 눈에 보이는지 확인
-    cy.get('.v-icon.fa-search').filter(':visible').should('be.visible');
-    //열린 폴더 아이콘 확인
-    cy.get('.v-icon.fa-folder-open').should('be.visible');
-    cy.log('✅ 관리 - 데이터 시각화 관리 - [통계 모듈 관리] 출력 확인 완료');
+    // [2.9.11.0 !1814] 「통계 모듈 관리」 탭 제거 (미사용 통계 모듈 정리 · 메뉴 주소 404) → 탭이 없어야 함
+    cy.get('.v-btn__content').filter(':visible').filter((i, e) => /통계 모듈 관리/.test(e.textContent)).should('have.length', 0);
+    cy.log('✅ 관리 - 데이터 시각화 관리 - [통계 모듈 관리] 탭 없음 확인 (!1814)');
 
 
     // ==========================================

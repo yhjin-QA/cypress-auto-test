@@ -164,10 +164,10 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('.v-btn__content').filter(':visible').contains('데이터베이스').last().click({ force: true });
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
-    //데이터베이스 아이콘 확인
-    cy.get('.v-icon.fa-database').should('be.visible');
-    // 폴더 아이콘 확인 
-    cy.get('.v-icon.fa-folder').should('be.visible');
+    // [2.9.11.0 !1685 · Mantis 36935] 왼쪽 헤더의 DB 추가 아이콘(fa-database) 제거 · 그룹 추가 아이콘 폴더 → +
+    //   데이터베이스 추가 [+] 는 오른쪽 「데이터베이스 목록」 헤더로 이동
+    cy.get('.v-icon.fa-database').filter(':visible').should('have.length', 0);
+    cy.get('.material-icons, .v-icon').filter(':visible').filter((i, e) => /^\s*add\s*$/.test(e.textContent || '') || /fa-plus/.test(e.className)).should('have.length.at.least', 2);
     // 새로고침 아이콘 확인 
     cy.get('.material-icons').filter(':visible').contains('autorenew').should('be.visible');
     // 돋보기 아이콘이 확인
@@ -289,7 +289,8 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('input[aria-label="Log Tracer"]').filter(':visible').should('be.visible');
      cy.get('input[aria-label="계정"]').filter(':visible').should('be.visible');
      // like버튼 확인 
-     cy.get('.v-chip__content').filter(':visible').contains('like').should('be.visible');
+     // [2.9.11.0 !1728 · Mantis 36747] 차단 관리 검색조건의 「like」 칩 → 「포함」 으로 통일 (이전 빌드 like 도 허용)
+     cy.get('.v-chip__content').filter(':visible').contains(/^\s*(like|포함)\s*$/).should('be.visible');
      // IP입력란 확인인
      cy.get('input[aria-label="시작 IP"]').filter(':visible').should('be.visible');
      cy.get('input[aria-label="종료 IP"]').filter(':visible').should('be.visible');
@@ -548,17 +549,9 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('✅ 관리 - 데이터 시각화 관리 - [차트 관리] 출력 확인 완료');
 
   
-    // 관리 > 데이터 시각화 관리  > [통계 모듈 관리] 탭 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('통계 모듈 관리').last().click({ force: true });
-    cy.wait(3000);
-    cy.log('--- 화면 검증 시작 ---');
-    // 설명: 'v-icon'이면서 동시에 'fa-plus' 클래스를 가진 요소를 찾고, 현재 눈에 보이는(:visible) 상태인지 확인
-    cy.get('.v-icon.fa-plus').filter(':visible').should('be.visible');
-    // 설명: 'fa-search' 클래스를 가진 돋보기 아이콘이 눈에 보이는지 확인
-    cy.get('.v-icon.fa-search').filter(':visible').should('be.visible');
-    //열린 폴더 아이콘 확인
-    cy.get('.v-icon.fa-folder-open').should('be.visible');
-    cy.log('✅ 관리 - 데이터 시각화 관리 - [통계 모듈 관리] 출력 확인 완료');
+    // [2.9.11.0 !1814] 「통계 모듈 관리」 탭 제거 (미사용 통계 모듈 정리 · 메뉴 주소 404) → 탭이 없어야 함
+    cy.get('.v-btn__content').filter(':visible').filter((i, e) => /통계 모듈 관리/.test(e.textContent)).should('have.length', 0);
+    cy.log('✅ 관리 - 데이터 시각화 관리 - [통계 모듈 관리] 탭 없음 확인 (!1814)');
 
 
 //v2.9.4.0
@@ -574,7 +567,8 @@ cy.log('--- 화면 검증 시작 ---');
 // ------------------------------------------
 // 1. 탭 - 5개, "통계 정책 관리" 활성
 // ------------------------------------------
-const vizTabs = ['대시보드 관리', '위젯 관리', '차트 관리', '통계 모듈 관리', '통계 정책 관리'];
+// [2.9.11.0 !1814] 통계 모듈 관리 탭 제거 → 4개
+const vizTabs = ['대시보드 관리', '위젯 관리', '차트 관리', '통계 정책 관리'];
 cy.get('button.tab-btn').filter(':visible').should('have.length', vizTabs.length).each(($tab, i) => {
   expect($tab.text().trim(), `탭 ${i + 1}`).to.eq(vizTabs[i]);
 });

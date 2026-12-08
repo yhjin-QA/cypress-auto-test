@@ -169,7 +169,17 @@ describe('로그캐치 사이트 테스트', () => {
       cy.wait(3500);
     };
     // 한국어로 되돌리기 (이미 한국어면 넘어감) — 실패 · 중단 뒤 복구용
+    // [12-08] 이 폴더는 .71 전용 — GitHub 실행에서 baseUrl 이 기본값(.21)으로 잡혀 .21 관리자 계정 언어를 건드릴 뻔함 → .71 고정
+    //   비밀번호(cypress.env.json LC_PW)가 없으면 로그인 · 언어 변경 · 복구 모두 건너뜀 (실패 대신 pending)
+    const LC71 = 'https://10.10.54.71:18443';
+    const HAS_PW = () => !!Cypress.env('LC_PW');
+    before(function () {
+      Cypress.config('baseUrl', LC71);
+      if (!HAS_PW()) { cy.log('⏭ cypress.env.json 의 LC_PW 없음 → 다국어 확인 건너뜀'); this.skip(); }
+    });
     const restoreKo = (R, note) => {
+      if (!HAS_PW()) return;
+      Cypress.config('baseUrl', LC71);
       A.ignoreErrors();
       A.loginAdmin();
       sideText().then((s) => {
@@ -215,7 +225,13 @@ describe('로그캐치 사이트 테스트', () => {
       // 「이미 접속 중」 안내 (언어와 관계없이 창의 마지막 단추)
       cy.get('body').then(($b) => {
         const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
-        if (d.length) { R.로그인안내 = tx(d[0]).slice(0, 120); note(); cy.wrap(d.find('.v-btn').filter((i, e) => vis(e)).last()).click({ force: true }); cy.wait(1500); }
+        // [2.9.11.0 !1688] 「이미 접속 중」 창에 [취소] 가 생김 → 마지막 단추가 아니라 확인 단추를 누름
+        if (d.length) {
+          R.로그인안내 = tx(d[0]).slice(0, 120); note();
+          const bs = d.find('.v-btn').filter((i, e) => vis(e)).toArray();
+          const ok = bs.find((e) => /^(확인|OK|Ok|Confirm|確認|Xác nhận|Đồng ý)$/i.test(tx(e))) || bs[0];
+          cy.wrap(ok).click({ force: true }); cy.wait(1500);
+        }
       });
       cy.url({ timeout: 20000 }).should('not.include', '/login');
       cy.wait(4000);

@@ -1191,6 +1191,39 @@ cy.get('tbody tr')
 
 
     // ==========================================
+    // [2.9.11.0 !1200 · Mantis 38305] 통합 탭 — 업무시스템 2개 선택 후 접속 메뉴 → 「하나만 선택」 안내 (조회 전용)
+    //   이전 2.9.x : 「업무시스템을 선택해주세요.」 로 이유를 알 수 없었음 (위 주석 블록은 옛 시나리오)
+    //   기록 cypress/probe/B02_38305.json
+    // ==========================================
+    {
+      const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+      const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+      const R = { 시각: new Date().toISOString() };
+      const bsn = () => cy.get('input[aria-label="업무시스템"]').filter(':visible').first().closest('.v-input');
+      cy.get('body').type('{esc}');
+      bsn().then(($v) => { const c = $v.find('.v-input__icon--clear .v-icon')[0]; if (c) cy.wrap(c).click({ force: true }); });
+      cy.wait(800);
+      bsn().find('.v-input__slot').click({ force: true });
+      cy.wait(1000);
+      ['리눅스_VIP고객', 'JEUS_CRM고객관리'].forEach((n) => cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', n).scrollIntoView().click({ force: true }));
+      cy.get('body').type('{esc}');
+      cy.wait(1000);
+      cy.get('input[aria-label="접속 메뉴"]').filter(':visible').first().click({ force: true });
+      cy.wait(1500);
+      cy.get('body').then(($b) => {
+        R.안내 = $b.find('.v-dialog--active, .v-snack__content, .v-alert, [role="alert"]').filter((i, e) => vis(e)).toArray().map(tx).filter(Boolean).join(' | ').slice(0, 300);
+        cy.writeFile('cypress/probe/B02_38305.json', R, { log: false });
+        // 안내창 닫기 (확인 · Esc)
+        const ok = $b.find('.v-dialog--active .v-btn').filter((i, e) => vis(e) && /^(확인|OK)$/.test(tx(e)))[0];
+        if (ok) cy.wrap(ok).click({ force: true }); else cy.get('body').type('{esc}');
+      });
+      cy.wait(800);
+      // 업무시스템 선택 되돌림
+      bsn().then(($v) => { const c = $v.find('.v-input__icon--clear .v-icon')[0]; if (c) cy.wrap(c).click({ force: true }); });
+      cy.then(() => expect(R.안내, '[!1200 · 38305] 업무시스템 2개 선택 시 「접속메뉴 검색은 업무시스템을 하나만 선택해주세요.」').to.match(/하나만 선택/));
+    }
+
+    // ==========================================
     // [2.9.9.0 Basic] 이력 > 접속기록 이력 > 이상행위 탭 — 검색 조건 확인 (조회 전용)
     //   1) 탭 이동 · 안내문 · 검색 조건 구성  2) 위험도 「심각」 + 기간 「최근 7일」 → 검색 요청에 조건이 실리는지
     //   3) 결과 0건이면 빈 목록 문구

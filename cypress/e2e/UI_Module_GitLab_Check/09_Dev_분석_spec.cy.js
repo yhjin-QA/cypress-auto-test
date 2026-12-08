@@ -214,13 +214,14 @@ cy.get('table.v-datatable tbody tr, .policy-card').filter(':visible').should('ha
 cy.get('.v-toolbar__title').filter(':visible').contains('정책 목록').should('be.visible');
 
 // [신규] 폴더 필터 버튼 글자 · 정책 나눠 쓰기 도움말(전구) (2.9.6)
-cy.get('button[data-role="folder-open-btn"]').filter(':visible').should('contain.text', '폴더 필터');
+// [2.9.11.0 !1734-22] 이상행위 정책 화면 문구 「폴더」 → 「그룹」 통일
+cy.get('button[data-role="folder-open-btn"]').filter(':visible').should('contain.text', '그룹 필터');
 cy.get('button[data-role="policy-group-guide"]').filter(':visible')
   .should('have.attr', 'title', '업무시스템 · 부서별로 정책을 나눠 쓰는 법');
 
 // 액션 버튼 확인 (비활성 포함)
 // v2.9.5.0 에서 폴더이동 띄워쓰기
-cy.get('button.toolbar-action-btn').filter(':visible').contains('폴더 이동').should('exist');
+cy.get('button.toolbar-action-btn').filter(':visible').contains(/그룹 이동|폴더 이동/).should('exist'); // [2.9.11.0] 「그룹」 통일 — 이름이 바뀌었는지는 아래 목록 확인에서 기록
 cy.get('button.toolbar-action-btn').filter(':visible').contains('즉시실행').should('exist');
 // v2.9.5.0추가
 cy.get('button.toolbar-action-btn').filter(':visible').contains('사용 ON').should('exist');
@@ -278,7 +279,7 @@ cy.get('input[data-role="policy-select-all"]').should('exist');
 
 // [변경] 액션 버튼 - 주기복구 삭제, 사용 ON/OFF 추가
 const disabledButtons = [
-  { icon: 'folder_open', label: '폴더 이동' },
+  { icon: 'folder_open', label: /그룹 이동|폴더 이동/ }, // [2.9.11.0 !1734-22] 「그룹」 통일
   { icon: 'play_arrow', label: '즉시실행' },
   { icon: 'toggle_on', label: '사용 ON' },
   { icon: 'toggle_off', label: '사용 OFF' },
@@ -1386,12 +1387,22 @@ cy.get('body').click('center', { force: true });
         expect(!!h, `[${key}] 화면 오른쪽 위 언어(지구본) 단추`).to.eq(true);
         cy.wrap(h).click({ force: true });
         cy.wait(1200);
+        // 목록 항목 : 화면 오른쪽 위에 보이는 펼침 목록의 항목 (현재 언어 앞 「check」 아이콘 글자는 뺌)
+        //   (1차 : 펼침 목록이 처음부터 DOM 에 있어 「새로 생긴 목록」 조건에 걸려 항목 0개로 읽힘)
+        const clean = (e) => tx(e).replace(/^check\s*/, '').trim();
+        const readItems = ($x) => $x.find('.v-menu__content').filter((i, e) => vis(e))
+          .find('.v-list__tile, [role="menuitem"], [role="option"]').filter((i, e) => vis(e) && clean(e)).toArray();
+        // [12-08 .71 2.9.11.0] 베트남어 정책 화면 뒤 첫 클릭에 목록이 안 펼쳐져 0개로 읽힘 → 0개면 Esc 후 한 번 더 열기
+        cy.get('body').then(($b1) => {
+          if (readItems($b1).length) return;
+          R[key].재시도 = true; note();
+          cy.get('body').type('{esc}', { force: true });
+          cy.wait(800);
+          cy.window().then((w2) => cy.get('body').then(($b3) => { const h2 = langHolder($b3, w2) || h; cy.wrap(h2).click({ force: true }); }));
+          cy.wait(2000);
+        });
         cy.get('body').then(($b2) => {
-          // 목록 항목 : 화면 오른쪽 위에 보이는 펼침 목록의 항목 (현재 언어 앞 「check」 아이콘 글자는 뺌)
-          //   (1차 : 펼침 목록이 처음부터 DOM 에 있어 「새로 생긴 목록」 조건에 걸려 항목 0개로 읽힘)
-          const clean = (e) => tx(e).replace(/^check\s*/, '').trim();
-          const items = $b2.find('.v-menu__content').filter((i, e) => vis(e))
-            .find('.v-list__tile, [role="menuitem"], [role="option"]').filter((i, e) => vis(e) && clean(e)).toArray();
+          const items = readItems($b2);
           R[key].목록 = [...new Set(items.map(clean))];
           const it = items.filter((e) => re.test(clean(e))).pop();
           R[key].고른것 = it ? clean(it) : '(없음)';
@@ -1403,7 +1414,17 @@ cy.get('body').click('center', { force: true });
       cy.wait(3500);
     };
     // 한국어로 되돌리기 (이미 한국어면 넘어감) — 실패 · 중단 뒤 복구용
+    // [12-08] 이 폴더는 .71 전용 — GitHub 실행에서 baseUrl 이 기본값(.21)으로 잡혀 .21 관리자 계정 언어를 건드릴 뻔함 → .71 고정
+    //   비밀번호(cypress.env.json LC_PW)가 없으면 로그인 · 언어 변경 · 복구 모두 건너뜀 (실패 대신 pending)
+    const LC71 = 'https://10.10.54.71:18443';
+    const HAS_PW = () => !!Cypress.env('LC_PW');
+    before(function () {
+      Cypress.config('baseUrl', LC71);
+      if (!HAS_PW()) { cy.log('⏭ cypress.env.json 의 LC_PW 없음 → 다국어 확인 건너뜀'); this.skip(); }
+    });
     const restoreKo = (R, note) => {
+      if (!HAS_PW()) return;
+      Cypress.config('baseUrl', LC71);
       A.ignoreErrors();
       A.loginAdmin();
       sideText().then((s) => {
