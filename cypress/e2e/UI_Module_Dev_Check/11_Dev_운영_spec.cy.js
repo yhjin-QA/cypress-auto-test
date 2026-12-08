@@ -146,21 +146,25 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log('✅ 운영 - 태스크 - [실행관리] 출력 확인 완료 ');
 
 
-    // 운영 > 태스크  > "리소스 모니터링" 탭을 클릭
-    cy.log('--- 리소스 모니터링 탭 클릭 ---');
-    cy.contains('.v-btn__content', '리소스 모니터링').should('be.visible').click({ force: true });
-    cy.wait(3000);
-    cy.log('--- 화면 검증 시작 ---');
-    //문구 아래 v버튼 확인  
-    cy.contains('.c-headline', '3rd Party').should('exist');
-    cy.contains('.c-headline', '3rd Party').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
-    cy.contains('.c-headline', 'Background Process').should('exist');
-    cy.contains('.c-headline', 'Background Process').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
-    cy.contains('.c-headline', 'Foreground Process').should('exist');
-    cy.contains('.c-headline', 'Foreground Process').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
-    cy.contains('.c-headline', 'Log Tracer').should('exist');
-    cy.contains('.c-headline', 'Log Tracer').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
-    cy.log('✅ 운영 - 태스크 - [리소스 모니터링 ] 출력 확인 완료 ');
+    // [2.9.10.0 !1649] 운영 > 태스크 「리소스 모니터링」 탭 제거 — .51 은 버전이 바뀔 수 있어 탭이 있으면 기존 확인, 없으면 제거 확인으로 기록
+    cy.get('body').then(($b) => {
+      const has = $b.find('.v-btn__content').filter((i, e) => /^\s*리소스 모니터링\s*$/.test(e.textContent || '') && !!(e.offsetWidth || e.offsetHeight)).length > 0;
+      if (!has) { cy.log('✅ 운영 - 태스크 - 리소스 모니터링 탭 없음 (2.9.10.0 이후 · !1649)'); return; }
+      cy.log('--- 리소스 모니터링 탭 클릭 ---');
+      cy.contains('.v-btn__content', '리소스 모니터링').should('be.visible').click({ force: true });
+      cy.wait(3000);
+      cy.log('--- 화면 검증 시작 ---');
+      //문구 아래 v버튼 확인  
+      cy.contains('.c-headline', '3rd Party').should('exist');
+      cy.contains('.c-headline', '3rd Party').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
+      cy.contains('.c-headline', 'Background Process').should('exist');
+      cy.contains('.c-headline', 'Background Process').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
+      cy.contains('.c-headline', 'Foreground Process').should('exist');
+      cy.contains('.c-headline', 'Foreground Process').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
+      cy.contains('.c-headline', 'Log Tracer').should('exist');
+      cy.contains('.c-headline', 'Log Tracer').closest('.v-card').find('.material-icons').contains('keyboard_arrow_down').should('be.visible');
+      cy.log('✅ 운영 - 태스크 - [리소스 모니터링 ] 출력 확인 완료 ');
+    });
 
 
  

@@ -1346,6 +1346,202 @@ cy.get('body').click('center', { force: true });
 
 
   });
+
+  // ==========================================
+  // [2.9.10.0] 다국어 — 분석 > 사용자 이상행위 정책 (조회만 · 정책 저장 안 함)
+  //   !1642 : 헤더에서 English · 日本語 · Tiếng Việt 를 고르면 기본(시드) 정책 이름이 그 언어로 보임 · English 이름 일부로 검색하면 걸림
+  //           한국어로 돌아오면 처음 목록과 같음 (사용자가 고친 이름은 그대로)
+  //   !1624 · BugDB 39109 : 새 정책 창 ? 도움말 툴팁이 새로 고침 없이 바꾼 언어로 나옴 (수정 전 : 처음 연 언어로 남음)
+  //   관리자 계정 언어 설정이 바뀌는 확인이라 끝(after)에서 실패해도 꼭 한국어로 되돌림
+  //   대상 : .71 (--env TARGET_HOST=10.10.54.71) · 기록 cypress/probe/G09_다국어.json
+  // ==========================================
+  describe('[2.9.10.0] 다국어 — 기본 정책 이름 (!1642) · 도움말 툴팁 (!1624)', () => {
+    // ---- 다국어 공통 (헤더 지구본 언어 선택) ----
+    const A = require('../../support/anomaly');
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const hasKo = (s) => /[가-힣]/.test(s || '');
+    const LANG = {
+      en: /^(English|영어|英語|Tiếng Anh)$/i,
+      ko: /^(Korean|한국어|韓国語|Tiếng Hàn)$/i,
+      ja: /^(Japanese|日本語|일본어|Tiếng Nhật)$/i,
+      vi: /^(Vietnamese|Tiếng Việt|베트남어|ベトナム語)$/i
+    };
+    // 지구본(language) 아이콘 : 화면 오른쪽 위 (로그인 화면은 위 140px 안)
+    const langHolder = ($b, win) => {
+      const el = $b.find('i, .v-icon, .material-icons').filter((i, e) => {
+        if (!vis(e) || tx(e) !== 'language' || e.closest('.v-dialog, .v-menu__content')) return false;
+        const r = e.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= 140 && r.left >= win.innerWidth * 0.5;
+      })[0];
+      return el ? (el.closest('button, a, [role="button"], .v-btn') || el) : null;
+    };
+    const sideText = () => cy.get('body').then(($b) => cy.wrap($b.find('button.side-menu').filter((i, e) => vis(e)).toArray().map(tx).join(' | '), { log: false }));
+    // 언어 고르기 : 지구본 → 목록에서 re 에 맞는 항목 (목록 · 고른 항목을 R[key] 에 기록)
+    const pickLang = (R, note, key, re) => {
+      cy.window().then((win) => cy.get('body').then(($b) => {
+        const h = langHolder($b, win);
+        R[key] = { 지구본: !!h, 단추제목: h ? (h.getAttribute('title') || h.getAttribute('aria-label') || '') : '' };
+        note();
+        expect(!!h, `[${key}] 화면 오른쪽 위 언어(지구본) 단추`).to.eq(true);
+        cy.wrap(h).click({ force: true });
+        cy.wait(1200);
+        cy.get('body').then(($b2) => {
+          // 목록 항목 : 화면 오른쪽 위에 보이는 펼침 목록의 항목 (현재 언어 앞 「check」 아이콘 글자는 뺌)
+          //   (1차 : 펼침 목록이 처음부터 DOM 에 있어 「새로 생긴 목록」 조건에 걸려 항목 0개로 읽힘)
+          const clean = (e) => tx(e).replace(/^check\s*/, '').trim();
+          const items = $b2.find('.v-menu__content').filter((i, e) => vis(e))
+            .find('.v-list__tile, [role="menuitem"], [role="option"]').filter((i, e) => vis(e) && clean(e)).toArray();
+          R[key].목록 = [...new Set(items.map(clean))];
+          const it = items.filter((e) => re.test(clean(e))).pop();
+          R[key].고른것 = it ? clean(it) : '(없음)';
+          note();
+          expect(!!it, `[${key}] 언어 목록에 항목 있음 (목록: ${R[key].목록.join(', ')})`).to.eq(true);
+          cy.wrap(it).click({ force: true });
+        });
+      }));
+      cy.wait(3500);
+    };
+    // 한국어로 되돌리기 (이미 한국어면 넘어감) — 실패 · 중단 뒤 복구용
+    const restoreKo = (R, note) => {
+      A.ignoreErrors();
+      A.loginAdmin();
+      sideText().then((s) => {
+        R.복구_전 = s; note();
+        if (hasKo(s)) return;
+        pickLang(R, note, '복구_한국어', LANG.ko);
+        cy.reload(); cy.wait(5000);
+        sideText().then((s2) => { R.복구_후 = s2; note(); expect(hasKo(s2), '복구 : 한국어로 되돌림').to.eq(true); });
+      });
+    };
+
+    const R = { 시각: new Date().toISOString() };
+    const note = () => cy.writeFile('cypress/probe/G09_다국어.json', R, { log: false });
+    const POLICY = '/logcatch/analyze/customAnomalyBehaviorPolicy';
+    const goPolicy = () => { cy.visit(POLICY); cy.wait(6000); };
+    // 정책 이름 목록 (카드 · 목록 보기 공통)
+    const names = (key) => cy.get('body').then(($b) => {
+      let n = $b.find('.policy-card-name').filter((i, e) => vis(e)).toArray().map(tx);
+      if (!n.length) n = $b.find('table.v-datatable tbody tr').filter((i, e) => vis(e)).toArray().map((tr) => tx(tr).slice(0, 80));
+      R[key] = n; note();
+    });
+    // 새 정책 창 열기 → ? 도움말 아이콘마다 마우스 올려 툴팁 글 모음 → 창 닫기 (저장 안 함)
+    // 단추 글자 앞에 아이콘 이름(add 등)이 붙어 읽힘 (1차 : 「새 정책」 못 찾음) → 아이콘 이름을 떼고 비교
+    const NEW_BTN = /^(새 정책|New Policy|New policy|新規ポリシー|新しいポリシー|Chính sách mới|Tạo chính sách)$/;
+    const btnLabel = (e) => tx(e).replace(/^[a-z_]+\s+/, '').trim();
+    const tips = (key) => {
+      cy.get('body').then(($b) => {
+        const b = $b.find('.v-btn__content').filter((i, e) => vis(e) && NEW_BTN.test(btnLabel(e)))[0];
+        R[key] = { 새정책단추: b ? btnLabel(b) : '(없음)', 단추들: b ? undefined : $b.find('.v-btn__content').filter((i, e) => vis(e)).toArray().map(tx).slice(0, 60) };
+        note();
+        expect(!!b, `[${key}] 「새 정책」 단추`).to.eq(true);
+        cy.wrap(b).click({ force: true });
+      });
+      cy.wait(2500);
+      cy.get('.v-dialog--active').filter(':visible').last().then(($d) => {
+        const icons = $d.find('i, .v-icon, .material-icons').filter((i, e) => vis(e) && /^help(_outline)?$/.test(tx(e))).toArray();
+        R[key].아이콘수 = icons.length;
+        R[key].머리말 = $d.find('.section-header').filter((i, e) => vis(e)).toArray().map(tx);
+        R[key].툴팁 = [];
+        note();
+        icons.slice(0, 8).forEach((ic) => {
+          const before = new Set(Cypress.$('.v-tooltip__content, [role="tooltip"], .v-menu__content').filter((i, e) => vis(e)).toArray());
+          const sec = ic.closest('.section-header, .empty-keys-choice, .sched-axis-head, .rule-slot-row');
+          cy.wrap(ic).scrollIntoView({ offset: { top: -150 } });
+          cy.wrap(ic).trigger('mouseenter', { force: true }).trigger('mouseover', { force: true });
+          cy.wait(700);
+          cy.get('body').then(($b) => {
+            const shown = $b.find('.v-tooltip__content, [role="tooltip"], .v-menu__content').filter((i, e) => vis(e) && !before.has(e)).toArray().map(tx).filter(Boolean);
+            R[key].툴팁.push({ 자리: sec ? tx(sec).slice(0, 40) : '', 글: shown.join(' / ').slice(0, 300) });
+            note();
+          });
+          cy.wrap(ic).trigger('mouseleave', { force: true }).trigger('mouseout', { force: true });
+          cy.wait(300);
+        });
+      });
+      // 닫기 : Esc → 남으면 취소 단추 (저장 단추는 누르지 않음)
+      cy.get('body').type('{esc}', { force: true });
+      cy.wait(1000);
+      cy.get('body').then(($b) => {
+        const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+        if (!d.length) return;
+        const c = d.find('.v-btn').filter((i, e) => vis(e) && /^(취소|닫기|Cancel|Close|キャンセル|閉じる|Hủy|Đóng)$/.test(tx(e)))[0];
+        R[key].닫기 = c ? tx(c) : '(취소 단추 없음)'; note();
+        if (c) cy.wrap(c).click({ force: true });
+      });
+      cy.wait(1200);
+    };
+    const tipText = (k) => (R[k] && R[k].툴팁 ? R[k].툴팁.map((t) => t.글).filter(Boolean) : []);
+
+    after(() => { restoreKo(R, note); });
+
+    it('[2.9.10.0] 다국어 — 기본 정책 이름 (!1642) · 도움말 툴팁 (!1624)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      R.대상 = Cypress.config('baseUrl'); note();
+      A.loginAdmin();
+      sideText().then((s) => { R.시작_사이드메뉴 = s; note(); if (!hasKo(s)) pickLang(R, note, '시작_한국어', LANG.ko); });
+      goPolicy();
+      names('이름_한국어');
+      tips('툴팁_한국어');
+
+      // English (새로 고침 없이 헤더에서) → 툴팁 → 목록 → 검색
+      pickLang(R, note, '헤더_영어', LANG.en);
+      tips('툴팁_영어');
+      names('이름_영어_바로');
+      goPolicy();
+      names('이름_영어');
+      cy.then(() => {
+        const changed = (R.이름_영어 || []).filter((n) => !(R.이름_한국어 || []).includes(n) && !hasKo(n));
+        R.영어로바뀐이름 = changed; note();
+        if (!changed.length) return;
+        const target = changed[0];
+        const word = (target.split(/\s+/).find((w) => w.length >= 4) || target).slice(0, 12);
+        R.검색어 = word; note();
+        cy.get('body').then(($b) => {
+          const inp = $b.find('input[type="text"], input:not([type])').filter((i, e) => vis(e) && !e.closest('.v-dialog') && /policy|search|label|name/i.test(e.getAttribute('placeholder') || ''))[0];
+          R.검색칸 = inp ? inp.getAttribute('placeholder') : '(없음)'; note();
+          expect(!!inp, '[!1642] 정책 검색칸').to.eq(true);
+          cy.wrap(inp).clear({ force: true }).type(word, { force: true });
+          const sb = $b.find('.v-btn__content').filter((i, e) => vis(e) && /^(Search|검색)$/i.test(btnLabel(e)))[0];
+          if (sb) cy.wrap(sb).click({ force: true }); else cy.wrap(inp).type('{enter}', { force: true });
+        });
+        cy.wait(3000);
+        names('이름_영어_검색결과');
+        cy.then(() => { R.검색_대상 = target; note(); });
+      });
+
+      // 日本語 · Tiếng Việt
+      pickLang(R, note, '헤더_일본어', LANG.ja);
+      goPolicy();
+      names('이름_일본어');
+      tips('툴팁_일본어');
+      pickLang(R, note, '헤더_베트남어', LANG.vi);
+      goPolicy();
+      names('이름_베트남어');
+
+      // 한국어로 돌아옴
+      pickLang(R, note, '헤더_한국어', LANG.ko);
+      goPolicy();
+      names('이름_한국어_다시');
+
+      // ---------- 판정 ----------
+      cy.then(() => {
+        note();
+        const ko = tipText('툴팁_한국어'), en = tipText('툴팁_영어'), ja = tipText('툴팁_일본어');
+        expect(ko.length, '[!1624] 한국어 툴팁을 읽음').to.be.greaterThan(0);
+        expect(ko.some(hasKo), '[!1624] 한국어 화면 툴팁은 한국어').to.eq(true);
+        expect(en.length, '[!1624] 영어 툴팁을 읽음').to.be.greaterThan(0);
+        expect(en.filter(hasKo), '[!1624] 새로 고침 없이 English 로 바꾼 뒤 툴팁에 한국어가 남지 않음').to.deep.eq([]);
+        expect(ja.filter(hasKo), '[!1624] 日本語 툴팁에 한국어 없음').to.deep.eq([]);
+        expect(ja.some((s) => /[぀-ヿ]/.test(s)), '[!1624] 日本語 툴팁은 일본어(가나 포함)').to.eq(true);
+        expect(R.영어로바뀐이름.length, '[!1642] English 에서 기본 정책 이름이 영어로 보임').to.be.greaterThan(0);
+        expect((R.이름_일본어 || []).filter((n) => !(R.이름_한국어 || []).includes(n)).length, '[!1642] 日本語 에서 이름이 바뀜').to.be.greaterThan(0);
+        expect((R.이름_베트남어 || []).filter((n) => !(R.이름_한국어 || []).includes(n)).length, '[!1642] Tiếng Việt 에서 이름이 바뀜').to.be.greaterThan(0);
+        expect(R.이름_영어_검색결과 || [], `[!1642] 영어 이름 일부(「${R.검색어}」)로 검색하면 「${R.검색_대상}」 이 걸림`).to.include(R.검색_대상);
+        expect([...(R.이름_한국어_다시 || [])].sort(), '[!1642] 한국어로 돌아오면 처음 이름 그대로').to.deep.eq([...(R.이름_한국어 || [])].sort());
+      });
+    });
+  });
 });  
 
 //코드마지막

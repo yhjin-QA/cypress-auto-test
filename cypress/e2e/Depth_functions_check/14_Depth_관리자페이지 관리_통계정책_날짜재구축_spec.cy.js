@@ -57,6 +57,12 @@ const rows = () => cy.get('body').then(($b) => {
   })), { log: false });
 });
 
+// [12-08 개발자 답변 반영] 대상 정책은 접속기록 기반(분류 「전체 …」 · 「상세 …」) 정책에서 고름
+//   - 이상행위 · 소명 기반 정책(예: ID 22)은 하루치 원본 집계가 0행이면 영향 행 수 0으로 끝나 「실제로 다시 집계했는지」 볼 수 없음
+//   - 야간 정기 실행의 영향 행 수는 최근 30일 합계라 하루치 재구축 값과 비교하지 않음 (실행 이력 화면에 기간 표시 없음)
+//   - 접속기록 기반 정책 하루치 재구축은 그날 접속기록이 있으면 영향 행 수 > 0 → 판정에 추가
+const pool = (list) => { const a = list.filter((p) => /^(전체|상세)/.test(p.분류 || '')); return a.length >= 2 ? a : list; };
+
 describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축', () => {
   it('[2.9.10.0] 날짜 재구축 창 구조 기록 (1회차 · 데이터 변경 없음) — !1633 · !1594-9', { retries: 0 }, () => {
     A.ignoreErrors();
@@ -76,7 +82,7 @@ describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축', () =
     rows().then((list) => {
       R.활성정책 = list;
       R.활성정책수 = list.length;
-      const sorted = [...list].sort((a, b) => a.적재건수 - b.적재건수);
+      const sorted = [...pool(list)].sort((a, b) => a.적재건수 - b.적재건수);
       R.대상후보 = sorted.slice(0, 3);
       R.대상 = sorted[0] || null;
       R.비교정책 = sorted.find((p) => p.id !== (sorted[0] || {}).id) || null;
@@ -129,16 +135,21 @@ describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축', () =
 // 2회차 : 실제 재구축 (12-08 사용자 화면 안내 반영)
 //   창 구성 : 안내 배너(선택 없음 → 「해당 날짜의 모든 활성 통계 정책 데이터를 재구축합니다. 전체 활성 · 총 39건」)
 //            「대상 날짜」 칸(달력 · 오늘 이후는 고를 수 없음) · 하단 「취소」 「날짜 재구축」(날짜를 고르기 전에는 비활성)
-//   대상 : 활성 정책 중 적재 건수가 가장 적은 1개 · 날짜 : 이틀 전 하루
+//   대상 : 접속기록 기반 활성 정책(분류 전체 · 상세) 중 적재 건수가 가장 적은 1개 · 비교 : 그다음 · 날짜 : 이틀 전 하루
 //   판정 : 1개 선택 시 선택 정책 경고 배너(선택 건수) · 요청 정상 · 대상 정책만 실행 이력 / 실행 시각이 바뀜 · 고르지 않은 정책은 그대로
 //   기록 : cypress/probe/D14S_재구축_실행.json
 // ==========================================================================
 describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축 — 실행', () => {
   const R2 = { 시각: new Date().toISOString(), 요청: [] };
   const note2 = () => cy.writeFile('cypress/probe/D14S_재구축_실행.json', R2, { log: false });
-  const k = new Date(Date.now() + 9 * 3600e3 - 2 * 86400e3); // KST 기준 이틀 전
-  const T = { y: k.getUTCFullYear(), m: k.getUTCMonth() + 1, d: k.getUTCDate() };
-  const TSTR = `${T.y}-${String(T.m).padStart(2, '0')}-${String(T.d).padStart(2, '0')}`;
+  // [12-08 2차] 날짜를 「이틀 전」으로 고정하면 접속기록이 없는 날(2026-12-06 일요일 — 정기 실행도 영향 행 수 0)에 걸림
+  //   → 대상 정책 실행 이력에서 「어제 이전 · 영향 행 수 > 0」 인 가장 최근 날짜를 고름 (없으면 이틀 전)
+  const kst = (days) => new Date(Date.now() + 9 * 3600e3 - days * 86400e3).toISOString().slice(0, 10);
+  const TODAY = kst(0);
+  let TSTR = kst(2);
+  let T = { y: Number(TSTR.slice(0, 4)), m: Number(TSTR.slice(5, 7)), d: Number(TSTR.slice(8, 10)) };
+  const setDate = (ds) => { TSTR = ds; T = { y: Number(ds.slice(0, 4)), m: Number(ds.slice(5, 7)), d: Number(ds.slice(8, 10)) }; };
+  const num = (v) => Number(String(v || '').replace(/,/g, '')) || 0;
   const rowOf = (id) => cy.get('.policy-table tbody tr').filter((i, e) => vis(e) && tx(e.querySelector('.policy-id-cell')) === String(id)).first();
   const snapRow = (id) => cy.get('body').then(($b) => {
     const tr = $b.find('.policy-table tbody tr').filter((i, e) => vis(e) && tx(e.querySelector('.policy-id-cell')) === String(id))[0];
@@ -188,7 +199,7 @@ describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축 — �
     cy.wait(3000);
   };
 
-  it(`[2.9.10.0] 정책 1개 · ${TSTR} 날짜 재구축 → 그 정책만 재집계 (!1633)`, { retries: 0 }, () => {
+  it('[2.9.10.0] 정책 1개 · 접속기록이 있는 최근 날짜 재구축 → 그 정책만 재집계 (!1633)', { retries: 0 }, () => {
     A.ignoreErrors();
     A.loginAdmin();
     cy.visit(PAGE);
@@ -197,7 +208,7 @@ describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축 — �
     cy.get('.severity-filter-group button.sev-filter-btn').filter((i, e) => tx(e) === '활성').first().click({ force: true });
     cy.wait(2500);
     rows().then((list) => {
-      const sorted = [...list].sort((a, b) => a.적재건수 - b.적재건수);
+      const sorted = [...pool(list)].sort((a, b) => a.적재건수 - b.적재건수);
       R2.대상 = sorted[0]; R2.비교 = sorted[1]; R2.날짜 = TSTR; R2.활성정책수 = list.length;
       note2();
       expect(R2.대상, '대상 정책').to.exist;
@@ -208,6 +219,15 @@ describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축 — �
     cy.then(() => snapRow(R2.비교.id)).then((v) => { R2.비교_전 = v; });
     cy.then(() => lastRows(R2.대상.id)).then((t) => { R2.대상_이력_전 = t; note2(); });
     cy.then(() => lastRows(R2.비교.id)).then((t) => { R2.비교_이력_전 = t; note2(); });
+    // 날짜 고르기 : 대상 정책 실행 이력 중 오늘 이전 · 영향 행 수 > 0 인 가장 최근 대상 날짜 (정기 실행 값도 기록)
+    cy.then(() => {
+      const rs = (R2.대상_이력_전 && R2.대상_이력_전.행) || [];
+      const ok = rs.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.대상날짜) && r.대상날짜 < TODAY && num(r.영향행수) > 0).map((r) => r.대상날짜).sort();
+      if (ok.length) setDate(ok[ok.length - 1]);
+      R2.날짜 = TSTR; R2.날짜고른방법 = ok.length ? '실행 이력에서 영향 행 수 > 0 인 최근 날짜' : '이틀 전(이력에 데이터 있는 날 없음)';
+      R2.정기실행_그날 = rs.filter((r) => r.대상날짜 === TSTR);
+      note2();
+    });
 
     // 대상 1개 체크 → 날짜 재구축 창
     cy.then(() => rowOf(R2.대상.id).find('td').eq(0).find('input[role="checkbox"], input[type="checkbox"]').first().click({ force: true }));
@@ -263,6 +283,7 @@ describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축 — �
       expect(R2.요청.every((r) => r.상태 === 200), '재구축 요청 응답 200').to.eq(true);
       expect(R2.대상_새기록.length, `[!1633] 선택한 정책 실행 이력에 ${TSTR} 재구축 기록 (${R2.요청시각} 이후)`).to.be.at.least(1);
       expect(R2.대상_새기록.every((r) => r.상태 === '성공'), '[!1633] 재구축 기록 상태 성공').to.eq(true);
+      expect(R2.대상_새기록.some((r) => Number(String(r.영향행수).replace(/,/g, '')) > 0), `[!1633] 접속기록 기반 정책(${R2.대상.분류}) ${TSTR} 하루치 재집계 영향 행 수 > 0`).to.eq(true);
       expect(R2.비교_새기록, '[!1633] 고르지 않은 정책에는 그 날짜 재구축 기록 없음').to.deep.eq([]);
     });
   });
