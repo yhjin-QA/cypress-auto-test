@@ -447,7 +447,7 @@ jobs:
 
           # 💡 Cypress 실행 결과를 cypress.log에 저장하고, 에러가 나더라도 다음 줄로 넘어가도록 처리합니다.
           $ErrorActionPreference = "Continue"
-          cmd /c "chcp 65001 & npx cy2 run --record --env TARGET_HOST=10.10.54.71 --spec $specPath --browser chrome --parallel --ci-build-id ${{ github.ref_name }}-${{ github.run_id }}-UI 2>&1" | Out-File -FilePath cypress.log -Encoding UTF8
+          cmd /c "chcp 65001 & npx cy2 run --record --env TARGET_HOST=10.10.54.71,PARALLEL=1 --spec $specPath --browser chrome --parallel --ci-build-id ${{ github.ref_name }}-${{ github.run_id }}-UI 2>&1" | Out-File -FilePath cypress.log -Encoding UTF8
           # 로그 출력
           Get-Content cypress.log
 
@@ -612,6 +612,23 @@ jobs:
                 exit 1
              }
            }
+      # [2026-12-08] 다국어 확인(01 · 09)은 admin 계정 언어를 바꿔 병렬 실행 중인 다른 스펙에 영향 → 병렬 Job 이 끝난 뒤 여기서 단독으로 한 번 실행
+      - name: Cypress Run (다국어 단독 - 01 · 09)
+        if: always()
+        run: |
+          $ErrorActionPreference = "Continue"
+          $OutputEncoding = [System.Text.Encoding]::UTF8
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          if (-not (Test-Path "node_modules")) { npm ci }
+          $langSpec = "cypress/e2e/UI_Module_GitLab_Check/01_Dev_*.cy.js,cypress/e2e/UI_Module_GitLab_Check/09_Dev_*.cy.js"
+          cmd /c "chcp 65001 & npx cy2 run --record --env TARGET_HOST=10.10.54.71,LANG_ONLY=1 --spec `"$langSpec`" --browser chrome --group 'Lang-Job' --ci-build-id ${{ github.ref_name }}-${{ github.run_id }}-UI 2>&1" | Out-File -FilePath cypress_lang.log -Encoding UTF8
+          Get-Content cypress_lang.log
+          $logContent = Get-Content cypress_lang.log -Raw -Encoding UTF8
+          if ($LASTEXITCODE -ne 0) {
+            if (($logContent -match "matched no report files") -and -not ($logContent -match "\d+ failing")) { Write-Host "[INFO] Hook error only - normal exit"; exit 0 }
+            Write-Host "[FAIL] 다국어 단독 실행 실패"; exit 1
+          }
+
       - name: "Remove cypress.env.json"
         if: always()
         run: Remove-Item -Path "cypress.env.json" -Force -ErrorAction SilentlyContinue

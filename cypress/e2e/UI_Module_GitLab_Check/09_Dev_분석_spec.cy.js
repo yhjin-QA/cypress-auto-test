@@ -27,7 +27,8 @@ describe('로그캐치 사이트 테스트', () => {
   });
 
   
-  it('로그캐치 UI기본체크', () => {
+  // [12-08] 다국어 단독 단계(--env LANG_ONLY=1)에서는 기본 확인을 건너뜀 (병렬 단계에서 이미 수행)
+  (Cypress.env('LANG_ONLY') ? it.skip : it)('로그캐치 UI기본체크', () => {
 
     // ==========================================
     // STEP 1: 로그인
@@ -1356,7 +1357,10 @@ cy.get('body').click('center', { force: true });
   //   관리자 계정 언어 설정이 바뀌는 확인이라 끝(after)에서 실패해도 꼭 한국어로 되돌림
   //   대상 : .71 (--env TARGET_HOST=10.10.54.71) · 기록 cypress/probe/G09_다국어.json
   // ==========================================
-  describe('[2.9.10.0] 다국어 — 기본 정책 이름 (!1642) · 도움말 툴팁 (!1624)', () => {
+  // [12-08] GitHub 은 5개 컨테이너 병렬(cy2 --parallel) · 같은 admin 계정 → 언어를 바꾸는 동안 다른 스펙이 일본어 화면을 받아 실패(15번 flaky 원인)
+  //   → 병렬 실행(--env PARALLEL=1)에서는 건너뛰고, 병렬이 끝난 뒤 단독 단계(--env LANG_ONLY=1)에서 다국어만 한 번 실행 (윤호 결정)
+  //   로컬에서 스펙 하나만 돌리면 기본 확인 + 다국어 모두 실행
+  (Cypress.env('PARALLEL') ? describe.skip : describe)('[2.9.10.0] 다국어 — 기본 정책 이름 (!1642) · 도움말 툴팁 (!1624)', () => {
     // ---- 다국어 공통 (헤더 지구본 언어 선택) ----
     const A = require('../../support/anomaly');
     const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
