@@ -142,6 +142,17 @@ jobs:
           $dummyContent | Out-File -FilePath "$dir/dummy.json" -Encoding UTF8
          
 
+      - name: "Create cypress.env.json (secret CYPRESS_ENV_JSON)"
+        env:
+          CYPRESS_ENV_JSON: ${{ secrets.CYPRESS_ENV_JSON }}
+        run: |
+          # [2026-12-09] Full_Check 의 2.9.10.0 추가 확인(03 · 08 · 14 · 15 · 16)이 A.loginAdmin 으로 관리자 비밀번호를 cypress.env.json 에서 읽음
+          #   (없으면 cy.type(undefined) 로 실패) — Basic · Depth · GitLab 워크플로와 같은 방식
+          if ([string]::IsNullOrWhiteSpace($env:CYPRESS_ENV_JSON)) { Write-Host "::warning::Secret CYPRESS_ENV_JSON is empty - specs that read passwords from cypress.env.json will fail to log in"; exit 0 }
+          try { $null = $env:CYPRESS_ENV_JSON | ConvertFrom-Json } catch { Write-Host "::error::Secret CYPRESS_ENV_JSON is not valid JSON"; exit 1 }
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'cypress.env.json'), $env:CYPRESS_ENV_JSON, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "cypress.env.json created"
+
       - name: Cypress Run
         id: cypress
         env:
@@ -184,6 +195,10 @@ jobs:
              exit 1
              }
            }
+
+      - name: "Remove cypress.env.json"
+        if: always()
+        run: Remove-Item -Path "cypress.env.json" -Force -ErrorAction SilentlyContinue
 
       - name: Copy JSON to visible directory
         if: always()

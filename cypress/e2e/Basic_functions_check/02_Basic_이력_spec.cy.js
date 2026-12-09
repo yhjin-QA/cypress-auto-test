@@ -503,10 +503,9 @@ describe('로그캐치 사이트 테스트', () => {
       // [12-09 · Mantis 0039483] 2.9.11.0 .21 : 파일 다운로드 탭에서 엑셀 다운로드를 연달아 요청하면 두 번째 파일이 내려오지 않음
       //   (「엑셀 다운로드 요청에 성공했습니다.」 알림만 · 다른 탭에 갔다 오면 정상 — 윤호 수동 확인) → 우회 : 통합 탭에 갔다가 돌아와 다시 검색한 뒤 두 번째 요청
       //   결함이 고쳐지면 이 블록을 지워 연속 요청으로 확인
-      cy.contains('.v-btn__content', /^\s*통합\s*$/).filter(':visible').first().click({ force: true });
-      cy.wait(3000);
-      cy.contains('.v-btn__content', /^\s*파일 다운로드\s*$/).filter(':visible').first().click({ force: true });
-      cy.wait(3000);
+      //   [12-09 2차] 탭만 오가는 우회로는 여전히 안 내려옴 → 화면 새로 고침(F5) 후 다시 검색해 두 번째 요청
+      cy.reload();
+      cy.wait(6000);
       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
       cy.wait('@B02F_list', { timeout: 30000 });
       cy.wait(2500);
