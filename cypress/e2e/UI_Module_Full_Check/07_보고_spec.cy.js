@@ -2118,8 +2118,9 @@ describe('로그캐치 사이트 테스트', () => {
     // 관리 > 메니저 메뉴 코드 관리 서브메뉴 선택
     cy.contains('button.side-menu', '관리').click({ force: true });
     cy.wait(1000);
-    cy.log('--- 서브메뉴 [메니저 메뉴 코드 관리] 클릭 ---');
-    cy.contains('.v-list__tile__title', /^\s*[메매]니저 메뉴 코드 관리\s*$/).should('be.visible').click({ force: true });
+    cy.log('--- 서브메뉴 [매니저 메뉴 코드 관리] 클릭 ---');
+    // [2.9.11.0 !1734-9 · Mantis 39327] 메뉴 이름 오타 정정 → 「매니저」 로만 통과
+    cy.contains('.v-list__tile__title', /^\s*매니저 메뉴 코드 관리\s*$/).should('be.visible').click({ force: true });
     cy.wait(4000); // 화면 전환 대기
     cy.log('--- 화면 검증 시작 ---');
     // 새로고침 버튼확인 
@@ -2142,7 +2143,7 @@ describe('로그캐치 사이트 테스트', () => {
      cy.get('th').filter(':visible').contains('조회가능 업무시스템').should('be.visible');
      cy.get('th').filter(':visible').contains('조회가능 그룹').should('be.visible');
      cy.get('th').filter(':visible').contains('저장').should('be.visible');
-     cy.log('✅ 관리 > 메니저 메뉴 코드 관리 출력 확인 완료');
+     cy.log('✅ 관리 > 매니저 메뉴 코드 관리 출력 확인 완료');
    
     // 관리 > 데이터 시각화 관리 서브메뉴 선택
     cy.contains('button.side-menu', '관리').click({ force: true });

@@ -27,7 +27,7 @@ describe('로그캐치 사이트 테스트', () => {
   });
 
   
-  it('DEV_Release 로그캐치 UI기본체크', () => {
+  it('로그캐치 UI기본체크', () => {
 
     // ==========================================
     // STEP 1: 로그인
@@ -106,7 +106,8 @@ describe('로그캐치 사이트 테스트', () => {
 // ==========================================
 cy.log('🚀 점검 탭 클릭');
 // [2.9.9.0] 관리자 로그인 첫 화면 = 점검 > 이상행위 대시보드 (!1453)
-cy.url({ timeout: 15000 }).should('include', '/inspection/anomalyMonitoringDashboard');
+// [2.9.11.0 !1675] 점검 > 「모니터링 대시보드」로 분리 · 주소 /inspection/monitoringDashboard (이전 anomalyMonitoringDashboard)
+cy.url({ timeout: 15000 }).should('match', /\/inspection\/(anomalyMonitoring|monitoring)Dashboard/);
 cy.contains('button', '점검').click({ force: true });
 // [2.9.9.0] '점검'을 누르면 하위 메뉴(점검 대시보드 / 이상행위 대시보드)가 열림
 cy.contains('.side-sub-menu-title', '점검 대시보드').should('be.visible').click({ force: true });
@@ -246,12 +247,16 @@ cy.log('✅ 점검 대시보드 출력 및 차트 타이틀 확인 완료 ');
       cy.log('🚀 점검 > 이상행위 대시보드');
       cy.contains('button', '점검').click({ force: true });
       cy.contains('.side-sub-menu-title', '점검 대시보드').should('be.visible');
-      cy.contains('.side-sub-menu-title', '이상행위 대시보드').should('be.visible').click({ force: true });
+      cy.contains('.side-sub-menu-title', /^\s*(이상행위 대시보드|모니터링 대시보드)\s*$/).should('be.visible').click({ force: true });
       cy.wait(5000);
-      cy.url().should('include', '/inspection/anomalyMonitoringDashboard');
-      _crumb('이상행위 대시보드');
+      cy.url().should('match', /\/inspection\/(anomalyMonitoring|monitoring)Dashboard/);
+      cy.get('.v-breadcrumbs').filter(':visible').invoke('text').should('match', /이상행위 대시보드|모니터링 대시보드/);
       // 켜진 이상행위 정책이 없으면 「접속기록 모니터링 대시보드」 — 어느 쪽이든 「모니터링 대시보드」
-      cy.contains(/모니터링 대시보드/).should('be.visible');
+      // [2.9.11.0 !1675] 사이드 메뉴 이름도 「모니터링 대시보드」 → 닫힌 메뉴(숨김) 항목을 집지 않도록 펼침 메뉴 밖 보이는 글자만
+      cy.get('body').should(($b) => {
+        const hit = $b.find('*').filter((i, e) => !e.closest('.v-menu__content') && !e.children.length && /모니터링 대시보드/.test(e.textContent) && !!(e.offsetWidth || e.offsetHeight)).length;
+        expect(hit, '화면에 「모니터링 대시보드」 제목').to.be.greaterThan(0);
+      });
       ['사용자별 개인정보 사용량 TOP 10', '부서별 개인정보 사용량 TOP 10', '업무시스템별 개인정보 사용량 TOP 10']
         .forEach((p) => cy.contains(p).scrollIntoView().should('be.visible'));
       cy.then(() => {

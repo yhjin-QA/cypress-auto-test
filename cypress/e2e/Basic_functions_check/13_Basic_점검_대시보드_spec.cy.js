@@ -487,8 +487,9 @@ describe('로그캐치 사이트 테스트', () => {
       cy.intercept('GET', /statistics\/period-trend\/details\?dimension=user/).as('B13A_user');
       cy.get('body').type('{esc}');
       cy.contains('button', '점검').click({ force: true });
-      cy.contains('.side-sub-menu-title', '이상행위 대시보드').should('be.visible').click({ force: true });
-      cy.url({ timeout: 15000 }).should('include', '/inspection/anomalyMonitoringDashboard');
+      // [2.9.11.0 !1675] 점검 > 「모니터링 대시보드」 · 주소 /inspection/monitoringDashboard (이전 이상행위 대시보드 · anomalyMonitoringDashboard)
+      cy.contains('.side-sub-menu-title', /^\s*(이상행위 대시보드|모니터링 대시보드)\s*$/).should('be.visible').click({ force: true });
+      cy.url({ timeout: 15000 }).should('match', /\/inspection\/(anomalyMonitoring|monitoring)Dashboard/);
       // [2.9.11.0 !1675] 사이드 메뉴 이름도 「모니터링 대시보드」 가 되어 contains 가 닫힌 메뉴(숨김) 항목을 집음 → 펼침 메뉴 밖 보이는 글자만
       cy.get('body').should(($b) => {
         const hit = $b.find('*').filter((i, e) => !e.closest('.v-menu__content') && !e.children.length && /모니터링 대시보드/.test(e.textContent) && !!(e.offsetWidth || e.offsetHeight)).length;

@@ -117,6 +117,8 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '태스크 목록(MASTER)').should('exist');
+    // [2.9.11.0 !1751 · Mantis 36876] 실행 관리 화면 위에 자동 갱신 안내 「자동 갱신 : 15초 간격」 추가 (실시간 새로고침 가이드)
+    cy.contains(/자동 갱신\s*:\s*\d+\s*초 간격/).filter(':visible').should('be.visible').invoke('text').then((t) => cy.log(`✅ 자동 갱신 안내 : ${t.replace(/\s+/g, ' ').trim()}`));
     cy.wait(1000);
     //버튼 확인
     cy.contains('.v-btn__content', 'MASTER 태스크 전체 시작').should('be.visible');

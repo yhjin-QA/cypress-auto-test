@@ -37,7 +37,8 @@ const goScreen = () => {
   cy.wait(2500);
   cy.contains('button.side-menu', '관리').click({ force: true });
   cy.wait(1000);
-  cy.contains('.v-list__tile__title', /^\s*[메매]니저 메뉴 코드 관리\s*$/).click({ force: true });
+  // [2.9.11.0 !1734-9 · Mantis 39327] 메뉴 이름 오타 정정 → 「매니저」 로만 통과
+  cy.contains('.v-list__tile__title', /^\s*매니저 메뉴 코드 관리\s*$/).click({ force: true });
   cy.wait(4500);
   cy.contains('.c-headline', '소속', { timeout: 15000 }).should('exist');
 };
@@ -154,7 +155,7 @@ const restore = (tag) => {
   cy.wait(1000);
 };
 
-describe('14_Depth_관리자페이지 관리_메니저메뉴코드관리', () => {
+describe('14_Depth_관리자페이지 관리_매니저메뉴코드관리', () => {
   A.ignoreErrors();
   beforeEach(() => {
     cy.intercept({ url: /\/logcatch\/common\/com42\// }, (req) => {
@@ -235,6 +236,6 @@ describe('14_Depth_관리자페이지 관리_메니저메뉴코드관리', () =>
 
     // 5. 처음 값으로 되돌림
     restore('본문');
-    cy.log(`✅ 메니저 메뉴 코드 관리 — ${NAME} 조회가능 그룹 지정 저장 · 확인 · 되돌림 완료`);
+    cy.log(`✅ 매니저 메뉴 코드 관리 — ${NAME} 조회가능 그룹 지정 저장 · 확인 · 되돌림 완료`);
   });
 });

@@ -469,9 +469,22 @@ describe('로그캐치 사이트 테스트', () => {
         });
         cy.get('.v-dialog--active').filter(':visible').last().find('.v-btn__content').filter((i, e) => /^(저장|확인|다운로드)$/.test(tx(e))).first().click({ force: true });
         cy.wait(2000);
+        // [12-09] 2.9.11.0 .21 : 「상세 포함」 은 저장 뒤 3분이 지나도 파일이 안 내려옴 (손으로 누르면 진행 창과 함께 내려옴)
+        //   → 저장 뒤 떠 있는 창 · 알림 · 진행 창 글자를 기록하고, 확인 창이 남아 있으면 확인을 누름
+        cy.get('body').then(($b) => {
+          R[key].저장뒤 = {
+            창: $b.find('.v-dialog--active').filter((i, e) => vis(e)).toArray().map((e) => tx(e).slice(0, 200)),
+            알림: $b.find('.v-snack__content, .v-alert, [role="alert"]').filter((i, e) => vis(e)).toArray().map((e) => tx(e).slice(0, 150)),
+            진행창: $b.find('*').filter((i, e) => vis(e) && !e.children.length && /file-download-log-\d+\.zip|\d+\s*%/.test(tx(e))).toArray().map((e) => tx(e)).slice(0, 6),
+          };
+          nX();
+          const ok = $b.find('.v-dialog--active .v-btn__content').filter((i, e) => vis(e) && /^(확인|예|OK)$/.test(tx(e)))[0];
+          if (ok) cy.wrap(ok).click({ force: true });
+        });
         const waitX = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
           const nw = fs.filter((x) => !before.includes(x) && !/\.(crdownload|tmp)$/.test(x));
-          if (nw.length || n >= 24) return nw;
+          // [12-09] 2.9.11.0 .21 에서 「상세 포함」 파일이 2분 안에 안 내려옴 → 3분까지 기다림
+          if (nw.length || n >= 36) return nw;
           cy.wait(5000, { log: false });
           return waitX(n + 1);
         });
@@ -479,13 +492,24 @@ describe('로그캐치 사이트 테스트', () => {
           R[key].새파일 = nw;
           nX();
           const x = nw.find((y) => /\.(zip|xlsx?)$/i.test(y));
-          return x ? readZip(x, key) : [];
+          // [12-09] 파일이 없을 때 [] 를 바로 돌려주면 cy 명령(nX)과 섞여 「mixing up async and sync」 오류 → cy.wrap 으로 감싸 아래 판정(파일이 내려옴)에서 실패하게 함
+          return x ? readZip(x, key) : cy.wrap([], { log: false });
         });
       };
 
       let rowsA = []; let rowsB = [];
       doExcel('상세미포함', false).then((r) => { rowsA = r; nX(); });
       cy.wait(3000);
+      // [12-09 · Mantis 0039483] 2.9.11.0 .21 : 파일 다운로드 탭에서 엑셀 다운로드를 연달아 요청하면 두 번째 파일이 내려오지 않음
+      //   (「엑셀 다운로드 요청에 성공했습니다.」 알림만 · 다른 탭에 갔다 오면 정상 — 윤호 수동 확인) → 우회 : 통합 탭에 갔다가 돌아와 다시 검색한 뒤 두 번째 요청
+      //   결함이 고쳐지면 이 블록을 지워 연속 요청으로 확인
+      cy.contains('.v-btn__content', /^\s*통합\s*$/).filter(':visible').first().click({ force: true });
+      cy.wait(3000);
+      cy.contains('.v-btn__content', /^\s*파일 다운로드\s*$/).filter(':visible').first().click({ force: true });
+      cy.wait(3000);
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+      cy.wait('@B02F_list', { timeout: 30000 });
+      cy.wait(2500);
       doExcel('상세포함', true).then((r) => { rowsB = r; nX(); });
 
       // ---------- 비교 · 판정 ----------

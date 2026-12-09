@@ -240,17 +240,9 @@ describe('로그캐치 사이트 테스트', () => {
 
  
  
-    // 운영 > 실행 플랜  > "실시간 모니터링" 탭을 클릭
-    cy.log('--- 실시간 모니터링 탭 클릭 ---');
-    cy.contains('.v-btn__content', '실시간 모니터링').should('be.visible').click({ force: true });
-    cy.wait(3000);
-    cy.log('--- 화면 검증 시작 ---');
-    cy.contains('.c-headline', '탐색 실시간 모니터').should('exist');
-    // > 아이콘확인
-    cy.get('.sub-title-icon.fa-angle-right').should('be.visible')
-     // 설명: 'sub-title-title' 클래스를 가진 요소 중 '진행 중인 탐색'이라는 글자가 포함된 요소 확인
-    cy.contains('.sub-title-title', '진행 중인 탐색').should('be.visible');
-    cy.log('✅ 운영 - 실행플랜 - [실시간 모니터링] 출력 확인 완료 ');
+    // [2.9.11.0 !1789 · Mantis 36873] 운영 > 실행 플랜 「실시간 모니터링」 탭 숨김 → 탭이 없어야 정상
+    cy.get('.v-btn__content').filter(':visible').filter((i, e) => /^\s*실시간 모니터링\s*$/.test(e.textContent || '')).should('have.length', 0);
+    cy.log('✅ 운영 - 실행플랜 - [실시간 모니터링] 탭 숨김 확인 (!1789)');
 
    
     // ==========================================

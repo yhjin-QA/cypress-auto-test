@@ -207,14 +207,15 @@ cy.get('table.v-datatable tbody tr, .policy-card').filter(':visible').should('ha
 cy.get('.v-toolbar__title').filter(':visible').contains('정책 목록').should('be.visible');
 
 // [신규] 폴더 필터 버튼 글자 · 정책 나눠 쓰기 도움말(전구) (2.9.6)
-cy.get('button[data-role="folder-open-btn"]').filter(':visible').should('contain.text', '폴더 필터');
+// [2.9.11.0 !1734-22] 이상행위 정책 화면 「폴더」 → 「그룹」 통일
+cy.get('button[data-role="folder-open-btn"]').filter(':visible').should('contain.text', '그룹 필터');
 cy.get('button[data-role="policy-group-guide"]').filter(':visible')
   .should('have.attr', 'title', '업무시스템 · 부서별로 정책을 나눠 쓰는 법');
 
 
 // 액션 버튼 확인 (비활성 포함)
 //v2.9.5.0 폴더이동 -> 폴더 이동 띄워쓰기
-cy.get('button.toolbar-action-btn').filter(':visible').contains('폴더 이동').should('exist');
+cy.get('button.toolbar-action-btn').filter(':visible').contains(/그룹 이동|폴더 이동/).should('exist'); // [2.9.11.0 !1734-22]
 cy.get('button.toolbar-action-btn').filter(':visible').contains('즉시실행').should('exist');
 cy.get('button.toolbar-action-btn').filter(':visible').contains('삭제').should('exist');
 cy.get('button.toolbar-action-btn').filter(':visible').contains('복사').should('exist');
@@ -269,7 +270,7 @@ cy.get('input[data-role="policy-select-all"]').should('exist');
 
 // [변경] 액션 버튼 - 주기복구 삭제, 사용 ON/OFF 추가
 const disabledButtons = [
-  { icon: 'folder_open', label: '폴더 이동' },
+  { icon: 'folder_open', label: /그룹 이동|폴더 이동/ }, // [2.9.11.0 !1734-22] 「그룹」 통일
   { icon: 'play_arrow', label: '즉시실행' },
   { icon: 'toggle_on', label: '사용 ON' },
   { icon: 'toggle_off', label: '사용 OFF' },
