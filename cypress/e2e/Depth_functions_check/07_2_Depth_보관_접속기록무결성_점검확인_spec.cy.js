@@ -140,15 +140,20 @@ describe('07_2_Depth_보관_접속기록무결성_점검확인', () => {
     // 3-2. 무결성 기준값 DB (tbr_integrity_mongo) — 최근 30일, 유형별 기준 · 최근 점검값 비교
     //   type 2 = 접속기록 DB 파티션(access_log_YYYYMMDD) → 일치해야 함 (실제 위변조 감지 대상)
     //   type 1 = 원장 폴더(contentLedger/<서버ID>/YYYYMMDD) → 정기 백업 원장 압축(.zst) 뒤 체크섬 불일치 = 관찰 0039030
-    cy.task('queryPostgresDB', "select date, type, count(*)::int as n, sum(case when chksum is distinct from latest_chksum or analyze_log_count is distinct from latest_count then 1 else 0 end)::int as diff from logcatch.tbr_integrity_mongo where date >= to_char(now() - interval '30 day', 'YYYYMMDD') group by date, type order by date desc, type", { timeout: 60000 }).then((rows) => {
+    cy.task('queryPostgresDB', "select date, type, count(*)::int as n, sum(case when chksum is distinct from latest_chksum or analyze_log_count is distinct from latest_count then 1 else 0 end)::int as diff, sum(case when chksum is distinct from latest_chksum then 1 else 0 end)::int as diff_chk, sum(case when analyze_log_count is distinct from latest_count then 1 else 0 end)::int as diff_cnt, sum(coalesce(latest_count,0) - coalesce(analyze_log_count,0))::bigint as cnt_delta from logcatch.tbr_integrity_mongo where date >= to_char(now() - interval '30 day', 'YYYYMMDD') group by date, type order by date desc, type", { timeout: 60000 }).then((rows) => {
       expect(rows, '무결성 기준값 DB 조회').to.be.an('array').and.not.be.empty;
       const by = (ty) => rows.filter((r) => Number(r.type) === ty);
       const db = by(2); const ledger = by(1);
       const dbBad = db.filter((r) => Number(r.diff) > 0).map((r) => r.date);
       const ledgerBad = ledger.filter((r) => Number(r.diff) > 0).map((r) => r.date);
+      // [12-09] 2.9.11.0 에서 type 2 불일치 다수 → 원인 구분용 기록 (체크섬만 다름 / 건수도 다름 · 건수 증감)
+      note('D07I_기준값비교_상세', db.filter((r) => Number(r.diff) > 0).map((r) => ({ 날짜: r.date, 행: r.n, 체크섬다름: r.diff_chk, 건수다름: r.diff_cnt, 건수증감: r.cnt_delta })));
       note('D07I_기준값비교', { 접속기록DB: { 날짜수: db.length, 불일치: dbBad }, 원장: { 날짜수: ledger.length, 불일치: ledgerBad.length, 날짜: ledgerBad.slice(0, 10) } });
-      expect(db.length, '최근 30일 접속기록 DB 파티션 기준값').to.be.greaterThan(0);
-      expect(dbBad, '접속기록 DB 파티션(type 2) 기준값 = 최근 점검값 (실제 위변조 없음)').to.deep.eq([]);
+      // [12-09] 기록(writeFile)이 판정보다 먼저 끝나도록 판정을 cy.then 뒤로 미룸
+      cy.then(() => {
+        expect(db.length, '최근 30일 접속기록 DB 파티션 기준값').to.be.greaterThan(0);
+        expect(dbBad, '접속기록 DB 파티션(type 2) 기준값 = 최근 점검값 (실제 위변조 없음)').to.deep.eq([]);
+      });
       // [2.9.10.0 !1545 · Mantis 0039030 해결] 릴리즈 노트 : 압축할 때 기준을 새로 갱신 · 「기존 오류 이력은 변경하지 않음」
       //   → .21 업데이트일(2026-11-30) 이후 날짜의 원장 불일치만 판정, 그 전 날짜는 기록만 (압축 주기가 지나야 새 날짜가 판정 대상이 됨)
       const FIXED_FROM = '20261130';
@@ -158,7 +163,7 @@ describe('07_2_Depth_보관_접속기록무결성_점검확인', () => {
         note('D07I_관찰_0039030', `원장 폴더(type 1) 체크섬 불일치 ${ledgerOld.length}개 날짜 — ${FIXED_FROM} 이전 기록 (!1545 : 기존 오류 이력은 그대로)`);
         cy.log(`ℹ️ [0039030] ${FIXED_FROM} 이전 원장 불일치 ${ledgerOld.length}개 날짜 — 업데이트 전 기록이라 판정 제외`);
       }
-      expect(ledgerNew, `원장 폴더(type 1) ${FIXED_FROM} 이후 날짜 기준값 = 최근 점검값 (Mantis 0039030 재발 여부)`).to.deep.eq([]);
+      cy.then(() => expect(ledgerNew, `원장 폴더(type 1) ${FIXED_FROM} 이후 날짜 기준값 = 최근 점검값 (Mantis 0039030 재발 여부)`).to.deep.eq([]));
     });
 
     tab('파일 위변조 검사 이력 조회');

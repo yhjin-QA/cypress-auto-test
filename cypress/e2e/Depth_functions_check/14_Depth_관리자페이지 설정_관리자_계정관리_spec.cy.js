@@ -205,252 +205,6 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
 
    
 
-    // ================================================================
-    // [관리자 계정] 이선재(loginid346) auto 그룹으로 소속된 권한그룹 변경하기
-    // =================================================================
-    cy.log('👤 [관리자 계정] 이선재 권한 그룹 변경 시작');
-
-    // 1. 관리자 계정 테이블(두 번째 테이블)에서 '이선재' 행 클릭
-    cy.get('table').eq(1).within(() => {
-        // [수정] td(칸)가 아니라 실제 클릭 이벤트가 걸려있는 a(링크) 태그를 정확히 타겟팅합니다.
-        cy.contains('a', 'loginid346').click({ force: true });
-    });
-    
-    // 상세 정보 수정 화면(팝업)이 열릴 때까지 애니메이션 대기
-    cy.wait(1000); 
-
-    // 팝업이 정상적으로 열렸는지 검증 (이선재의 이름이 입력창에 있는지 확인)
-    cy.get('input[aria-label="이름"]', { timeout: 10000 }).should('be.visible').and('have.value', '이선재');
-
-
-   // 2. 권한 그룹 콤보박스 클릭 및 'auto 그룹' 선택
-    cy.log('🔄 권한 그룹을 "auto 그룹"으로 변경');
-    
-    cy.then(() => {
-        // [1] 명확하게 '권한 그룹'이라는 <label> 태그를 먼저 찾습니다.
-        // 그리고 부모 요소인 .v-input으로 올라간 뒤, 클릭 가능한 알맹이(.v-input__slot)를 클릭해 엽니다.
-        cy.contains('label', '권한 그룹')
-          .closest('.v-input')
-          .find('.v-input__slot')
-          .click({ force: true });
-          
-        cy.wait(1000); // 드롭다운 팝업 애니메이션 대기
-
-        // [2] 화면 하단에 열린 메뉴 팝업 안에서 올려주신 클래스(.v-list__tile__title)인 'auto 그룹'을 클릭합니다.
-        cy.get('.v-menu__content')
-          .filter(':visible')
-          .contains('.v-list__tile__title', 'auto 그룹')
-          .click({ force: true });
-    });
-
-    // 3. 저장 버튼 클릭 및 API 검증
-    cy.log('💾 변경 사항 저장');
-
-
-    // ⚠️ 주의: 실제 F12 네트워크 탭에서 '저장' 시 호출되는 API 메서드(PUT/POST)와 URL을 확인 후 수정해 주세요!
-    // https://10.10.54.21:18443/logcatch/common/com05/manager-account
-     cy.intercept('POST', '**/manager-account').as('updateAdmin'); 
-
-
-    // 저장버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
-    cy.wait(1000); 
-
-    // API 통신 완료 대기 (정상적으로 200 OK가 떨어지는지 확인)
-    cy.wait('@updateAdmin').its('response.statusCode').should('eq', 200);
-    cy.wait(1000); // 팝업 닫힘 및 테이블 갱신 대기
-
-
-    // ================================================================
-    // ✅ 권한 그룹(auto 그룹), 관리자계정 그룹 반영 검증코드
-    // ================================================================
-    cy.log('✅ 권한 그룹(1번 테이블) 소속된 관리자 반영 확인');
-    
-    // 화면 위쪽의 첫 번째 테이블(eq(0) 또는 first())을 타겟팅합니다.
-    cy.get('table').first().within(() => {
-        // 'auto 그룹'이 있는 행(tr)을 찾습니다.
-        cy.contains('tr', 'auto 그룹').within(() => {
-            // 그 행 안에 '이선재'라는 이름이 포함되어 있는지 검증합니다.
-            cy.contains('td', '이선재').should('be.visible');
-        });
-    });
-
-    cy.log('✅ 관리자 계정(2번 테이블) 권한 그룹 변경 반영 확인');
-    
-    // 두 번째 테이블(관리자 계정)을 타겟팅
-    cy.get('table').eq(1).within(() => {
-        // 'loginid346' 아이디가 있는 행(tr)을 정확히 찾습니다.
-        cy.contains('tr', 'loginid346').within(() => {
-            // 그 행 안에 'auto 그룹'이라는 텍스트가 보이는지 검증합니다.
-            cy.contains('td', 'auto 그룹').should('be.visible');
-        });
-    });
-
-    // ==========================================================
-    // STEP: [권한 검증] loginid346 계정으로 접속하여 메뉴 표시 여부 확인
-    // ==========================================================
-    cy.log('🔄 기존 관리자(admin) 세션 초기화 및 loginid346 로그인 준비');
-    // 긴 로그인 코드를 지우고 만든 커맨드 딱 1줄로 처리! (세션 초기화도 알아서 해줍니다)
-    cy.login('loginid346', 'Manager1!');
-    cy.log('✅ loginid346 (auto 그룹) 로그인 성공');
-
-    // 3. 사이드 메뉴 권한 검증 (배열과 반복문을 사용하여 코드 최적화)
-    cy.log('🔍 [auto 그룹] 메뉴 표시 권한 검증 시작');
-
-    const visibleMenus = ['이력', '소명', '보고', '보관', '분석'];
-    const hiddenMenus = ['현황', '자산', '검출', '운영'];
-
-    // [검증 1] 보여야 하는 메뉴는 DOM에 존재하고 화면에 보여야 함
-    visibleMenus.forEach((menu) => {
-        cy.contains('button', menu).should('exist').and('be.visible');
-        cy.log(`✅ [표시 정상] ${menu} 메뉴 접근 가능`);
-    });
-
-    // [검증 2] 보이지 않아야 하는 메뉴는 렌더링 되지 않았거나, 숨김 처리되어야 함
-    hiddenMenus.forEach((menu) => {
-        cy.get('body').then(($body) => {
-            const $menuBtn = $body.find(`button:contains("${menu}")`);
-            if ($menuBtn.length > 0) {
-                // 버튼이 존재하더라도 비활성화(disabled) 상태거나 보이지 않아야 함
-                cy.wrap($menuBtn).should('not.be.visible');
-            } else {
-                // 프론트엔드 프레임워크에 의해 아예 DOM에서 제거된 경우 (정상)
-                expect($menuBtn.length).to.equal(0);
-            }
-        });
-        cy.log(`✅ [차단 정상] ${menu} 메뉴 접근 불가`);
-    });
-
-    // ==========================================================
-    // STEP: 검증 완료 후, 원복 작업을 위해 다시 admin 계정으로 복귀
-    // ==========================================================
-    cy.log('🔄 메뉴 검증 완료. 원복 처리를 위해 admin 계정으로 복귀합니다.');
-
-    cy.login('admin', 'Manager1!');
-    cy.wait(3000);
-
-    // ==========================================
-    // STEP : 일반모드 -> 관리자페이지 탭 진입 (자동 복구 로직 적용)
-    // ==========================================
-    cy.log('🚀 관리자(톱니바퀴) 버튼 클릭 및 렌더링 대기');
-
-    cy.get('body').then(($body) => {
-        // 1차 방어: 화면에 톱니바퀴 아이콘이 아예 렌더링되지 않았다면?
-        if ($body.find('.g-IConfig:visible').length === 0) {
-            cy.log('🔴 톱니바퀴 아이콘 렌더링 실패 감지! 페이지 새로고침');
-            cy.reload();
-            cy.wait(3000);
-        }
-    });
-
-    // 톱니바퀴 클릭
-    cy.get('.g-IConfig').should('be.visible').click({ force: true });
-    cy.wait(2000); // 청크 로딩 대기
-
-    cy.get('body').then(($body) => {
-        // 2차 방어: 클릭은 했는데 ChunkLoadError 때문에 '설정' 메뉴가 안 나타났다면?
-        if ($body.find('button.side-menu:contains("설정"):visible').length === 0) {
-            cy.log('🔴 ChunkLoadError 감지! (사이드 메뉴 렌더링 실패). 새로고침 후 재시도합니다.');
-            cy.reload();
-            cy.wait(3000);
-            cy.get('.g-IConfig').should('be.visible').click({ force: true });
-            cy.wait(2000);
-        }
-    });
-
-  
-    // =================================================
-    // STEP 관리자 - 설정 - 관리자 - 계정 관리탭
-    // ==================================================
-    //설정 클릭
-    cy.log('--- [설정] 메뉴 클릭 ---');
-    cy.contains('button.side-menu', '설정').should('be.visible').click({ force: true });
-    // 설정 > 관리자  서브메뉴 클릭 
-    cy.wait(3000)
-    
-    cy.log('--- 서브메뉴 [관리자] 클릭 ---');
-    cy.get('.v-list__tile__title').filter(':contains("관리자")').filter(':visible').click({ force: true });
-    
-    cy.wait(3000); // 화면 전환 대기
-     
-     // 설정 > 관리자 > [계정관리] 탭 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('계정관리').last().click({ force: true });
-    cy.wait(3000);
-    
-
-    // 💡 (이 아래부터 기존에 작성하신 '원복 코드(ComplianceManagers)'가 이어지면 됩니다!)
-    // ==========================================================
-    // STEP: [관리자 계정] 이선재(loginid346) 권한 그룹 원복 (ComplianceManagers)
-    // ==========================================================
-    cy.log('🔄 [관리자 계정] 이선재 권한 그룹 원복 시작 (ComplianceManagers)');
-
-    // 1. 관리자 계정 테이블(두 번째 테이블)에서 '이선재' 행 클릭
-    cy.get('table').eq(1).within(() => {
-        cy.contains('a', 'loginid346').click({ force: true });
-    });
-    
-    // 팝업 애니메이션 대기
-    cy.wait(1000); 
-
-    // 팝업이 정상적으로 열렸는지 검증
-    cy.get('input[aria-label="이름"]', { timeout: 10000 }).should('be.visible').and('have.value', '이선재');
-
-
-    // 2. 권한 그룹 콤보박스 클릭 및 'ComplianceManagers' 선택
-    cy.log('🔄 권한 그룹을 "ComplianceManagers"로 원복');
-    
-    cy.then(() => {
-        cy.contains('label', '권한 그룹')
-          .closest('.v-input')
-          .find('.v-input__slot')
-          .click({ force: true });
-          
-        cy.wait(1000); // 드롭다운 팝업 애니메이션 대기
-
-        // 콤보박스 리스트에서 'ComplianceManagers' 선택
-        cy.get('.v-menu__content')
-          .filter(':visible')
-          .contains('.v-list__tile__title', 'ComplianceManagers')
-          .click({ force: true });
-    });
-
-    // 3. 저장 버튼 클릭 및 API 검증
-    cy.log('💾 원복 사항 저장');
-    cy.intercept('POST', '**/manager-account').as('revertAdmin'); 
-
-    // 저장버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
-    cy.wait(1000); 
-
-    // API 통신 완료 대기 (정상적으로 200 OK가 떨어지는지 확인)
-    cy.wait('@revertAdmin').its('response.statusCode').should('eq', 200);
-    cy.wait(1000); // 팝업 닫힘 및 테이블 갱신 대기
-
-  
-
-  // ================================================================
-  // ✅ 관리자 계정(2번 테이블)에 원복된 권한 그룹(ComplianceManagers) 반영 검증
-  // ================================================================
-    cy.log('✅ 권한 그룹(1번 테이블) 원복 결과 교차 검증');
-    cy.get('table').first().within(() => {
-        // 'ComplianceManagers' 그룹에 다시 '이선재'가 매핑되었는지 확인
-        cy.contains('tr', 'ComplianceManagers').within(() => {
-            cy.contains('td', '이선재').should('be.visible');
-        });
-    });
-
-    cy.log('✅ 관리자 계정(2번 테이블) 권한 그룹 원복 반영 확인');
-    
-    // 두 번째 테이블(관리자 계정)을 타겟팅
-    cy.get('table').eq(1).within(() => {
-        // 'loginid346' 아이디가 있는 행(tr)을 정확히 찾습니다.
-        cy.contains('tr', 'loginid346').within(() => {
-            // 그 행 안에 'ComplianceManagers'라는 텍스트가 다시 보이는지 검증합니다.
-            cy.contains('td', 'ComplianceManagers').should('be.visible');
-        });
-    });
-    
-    cy.log('🎉 이선재 계정 권한 그룹 원래대로 복구 완벽 성공!');
 
     // 10개로 변경하고 싶을 때 (기본값 : 10)
     cy.changePageRow();
@@ -578,6 +332,162 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     });
 
     cy.log('🎉 신규 관리자 계정(AutoUser) 추가 완벽 성공!');
+    // ==========================================================
+    // [12-09] 권한 그룹 변경 · 메뉴 권한 · 1003 확인 대상을 이선재(loginid346) → 임시 계정 AutoUser 로 변경 (윤호 승인)
+    //   이선재는 인사 DB 에서 빠진 사람이라 더 이상 쓰지 않음 · AutoUser 는 auto 그룹으로 만들어지고 아래에서 삭제됨
+    // ==========================================================
+    // ==========================================================
+    // STEP: [권한 검증] AutoUser 계정으로 접속하여 메뉴 표시 여부 확인
+    // ==========================================================
+    cy.log('🔄 기존 관리자(admin) 세션 초기화 및 AutoUser 로그인 준비');
+    // 긴 로그인 코드를 지우고 만든 커맨드 딱 1줄로 처리! (세션 초기화도 알아서 해줍니다)
+    cy.login('AutoUser', 'Manager1!');
+    cy.log('✅ AutoUser (auto 그룹) 로그인 성공');
+
+    // 3. 사이드 메뉴 권한 검증 (배열과 반복문을 사용하여 코드 최적화)
+    cy.log('🔍 [auto 그룹] 메뉴 표시 권한 검증 시작');
+
+    const visibleMenus = ['이력', '소명', '보고', '보관', '분석'];
+    const hiddenMenus = ['현황', '자산', '검출', '운영'];
+
+    // [검증 1] 보여야 하는 메뉴는 DOM에 존재하고 화면에 보여야 함
+    visibleMenus.forEach((menu) => {
+        cy.contains('button', menu).should('exist').and('be.visible');
+        cy.log(`✅ [표시 정상] ${menu} 메뉴 접근 가능`);
+    });
+
+    // [검증 2] 보이지 않아야 하는 메뉴는 렌더링 되지 않았거나, 숨김 처리되어야 함
+    hiddenMenus.forEach((menu) => {
+        cy.get('body').then(($body) => {
+            const $menuBtn = $body.find(`button:contains("${menu}")`);
+            if ($menuBtn.length > 0) {
+                // 버튼이 존재하더라도 비활성화(disabled) 상태거나 보이지 않아야 함
+                cy.wrap($menuBtn).should('not.be.visible');
+            } else {
+                // 프론트엔드 프레임워크에 의해 아예 DOM에서 제거된 경우 (정상)
+                expect($menuBtn.length).to.equal(0);
+            }
+        });
+        cy.log(`✅ [차단 정상] ${menu} 메뉴 접근 불가`);
+    });
+
+    // ==========================================================
+    // STEP: 검증 완료 후, 원복 작업을 위해 다시 admin 계정으로 복귀
+    // ==========================================================
+    cy.log('🔄 메뉴 검증 완료. 원복 처리를 위해 admin 계정으로 복귀합니다.');
+
+    cy.login('admin', 'Manager1!');
+    cy.wait(3000);
+
+    // ==========================================
+    // STEP : 일반모드 -> 관리자페이지 탭 진입 (자동 복구 로직 적용)
+    // ==========================================
+    cy.log('🚀 관리자(톱니바퀴) 버튼 클릭 및 렌더링 대기');
+
+    cy.get('body').then(($body) => {
+        // 1차 방어: 화면에 톱니바퀴 아이콘이 아예 렌더링되지 않았다면?
+        if ($body.find('.g-IConfig:visible').length === 0) {
+            cy.log('🔴 톱니바퀴 아이콘 렌더링 실패 감지! 페이지 새로고침');
+            cy.reload();
+            cy.wait(3000);
+        }
+    });
+
+    // 톱니바퀴 클릭
+    cy.get('.g-IConfig').should('be.visible').click({ force: true });
+    cy.wait(2000); // 청크 로딩 대기
+
+    cy.get('body').then(($body) => {
+        // 2차 방어: 클릭은 했는데 ChunkLoadError 때문에 '설정' 메뉴가 안 나타났다면?
+        if ($body.find('button.side-menu:contains("설정"):visible').length === 0) {
+            cy.log('🔴 ChunkLoadError 감지! (사이드 메뉴 렌더링 실패). 새로고침 후 재시도합니다.');
+            cy.reload();
+            cy.wait(3000);
+            cy.get('.g-IConfig').should('be.visible').click({ force: true });
+            cy.wait(2000);
+        }
+    });
+
+  
+    // =================================================
+    // STEP 관리자 - 설정 - 관리자 - 계정 관리탭
+    // ==================================================
+    //설정 클릭
+    cy.log('--- [설정] 메뉴 클릭 ---');
+    cy.contains('button.side-menu', '설정').should('be.visible').click({ force: true });
+    // 설정 > 관리자  서브메뉴 클릭 
+    cy.wait(3000)
+    
+    cy.log('--- 서브메뉴 [관리자] 클릭 ---');
+    cy.get('.v-list__tile__title').filter(':contains("관리자")').filter(':visible').click({ force: true });
+    
+    cy.wait(3000); // 화면 전환 대기
+     
+     // 설정 > 관리자 > [계정관리] 탭 클릭
+    cy.get('.v-btn__content').filter(':visible').contains('계정관리').last().click({ force: true });
+    cy.wait(3000);
+    
+
+    // 💡 (이 아래부터 기존에 작성하신 '원복 코드(ComplianceManagers)'가 이어지면 됩니다!)
+    // ==========================================================
+    // STEP: [관리자 계정] AutoUser(AutoUser) 권한 그룹 원복 (ComplianceManagers)
+    // ==========================================================
+    cy.log('🔄 [관리자 계정] AutoUser 권한 그룹 원복 시작 (ComplianceManagers)');
+
+    // 1. 관리자 계정 테이블(두 번째 테이블)에서 'AutoUser' 행 클릭
+    cy.get('table').eq(1).within(() => {
+        cy.contains('a', 'AutoUser').click({ force: true });
+    });
+    
+    // 팝업 애니메이션 대기
+    cy.wait(1000); 
+
+    // 팝업이 정상적으로 열렸는지 검증
+    cy.get('input[aria-label="이름"]', { timeout: 10000 }).should('be.visible').and('have.value', '오토유저');
+
+
+    // [12-09 · 2.9.11.0 !1734-1 · Mantis 0039494] ComplianceManagers 는 부서장 전용이 됨
+    //   부서장이 아닌 AutoUser를 ComplianceManagers 로 저장 → 400 · code 1003 (「부서장이 아닌 사용자에게는 … 줄 수 없습니다」) 인데 화면에 안내 없음
+    //   → (1) 거부(1003) 되는지 확인 · 화면 안내 여부 기록  (2) 원복하지 않고 auto 그룹 유지 (윤호 확인)
+    //   AutoUser는 늘 auto 그룹 (관리자 계정 목록 1쪽에 보임)
+    const pickGroup = (name) => {
+      cy.contains('label', '권한 그룹').closest('.v-input').find('.v-input__slot').click({ force: true });
+      cy.wait(1000);
+      cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', new RegExp(`^\\s*${name}\\s*$`)).click({ force: true });
+      cy.wait(500);
+    };
+    const D14A = {};
+    cy.log('🔒 [!1734-1] 부서장이 아닌 계정에 ComplianceManagers → 거부(1003) 확인');
+    pickGroup('ComplianceManagers');
+    cy.intercept('POST', '**/manager-account').as('cmAdmin');
+    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
+    cy.wait('@cmAdmin').then((x) => {
+      const body = x.response && x.response.body;
+      D14A.상태 = x.response && x.response.statusCode;
+      D14A.code = body && body.code;
+      D14A.message = body && body.message;
+    });
+    cy.wait(1500);
+    cy.get('body').then(($b) => {
+      const vis = (e) => !!(e.offsetWidth || e.offsetHeight);
+      D14A.화면안내 = $b.find('.v-snack__content, .v-dialog--active, .v-alert, [role="alert"]').filter((i, e) => vis(e) && /부서장/.test(e.textContent || '')).toArray().map((e) => (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 150));
+      if (!D14A.화면안내.length) D14A.관찰_0039494 = '거부(1003) 사유가 화면에 표시되지 않음';
+      cy.writeFile('cypress/probe/D14A_1003.json', D14A, { log: false });
+      expect(D14A.상태, '[!1734-1] 부서장이 아닌 계정에 ComplianceManagers 저장은 거부').to.eq(400);
+      expect(String(D14A.code), '[!1734-1] 거부 코드 1003').to.eq('1003');
+    });
+
+    // [12-09] 1003 거부 뒤 창을 닫고, AutoUser 가 auto 그룹 그대로인지(거부된 저장이 반영되지 않았는지) 확인
+    // [12-09] 수정은 창이 아니라 편집 「페이지」(/logcatch/config/managerAccount?managerId=…) → 새로고침하면 HTTP 404 (Mantis 0039496) 이므로 하단 「취소」로 목록 복귀
+    cy.get('button').filter(':visible').filter((i, e) => /^\s*취소\s*$/.test(e.textContent || '')).last().click({ force: true });
+    cy.wait(2500);
+    cy.url().should('include', 'manageAccount');
+    cy.get('table').eq(1).within(() => {
+        cy.contains('tr', 'AutoUser').within(() => {
+            cy.contains('td', 'auto 그룹').should('be.visible');
+        });
+    });
+    cy.log('🎉 거부(1003) 뒤에도 AutoUser = auto 그룹 유지 확인');
 
     // ==========================================================
     // [12-03 · Mantis 0036940] 관리자 계정 수정 — 이메일 · 접속 가능 IP 를 바꿔 저장하면 다시 열었을 때 그 값이어야 함

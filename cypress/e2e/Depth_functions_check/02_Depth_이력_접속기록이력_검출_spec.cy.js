@@ -220,6 +220,13 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     cy.log('--- 이력 > 접속기록 이력  클릭 ---');
     cy.wait(3000);
     // 설명: .v-list__tile__title 클래스 내의 '사용자 추적' 글자를 찾아 클릭
+    // [12-09] 「이력」 서브메뉴가 이미 펼쳐져 있으면 위 클릭으로 접혀 「접속기록 이력」이 안 보임 → 안 보이면 최대 2번 다시 클릭
+    const openHist = (n) => cy.get('body').then(($b) => {
+      const ok = $b.find('.v-list__tile__title').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && (e.textContent || '').trim() === '접속기록 이력').length > 0;
+      if (!ok && n < 2) { cy.log(`↻ 이력 서브메뉴 안 보임 → 다시 클릭 (${n + 1})`); cy.contains('button', '이력').click({ force: true }); cy.wait(1500); openHist(n + 1); }
+    });
+    cy.wait(1000);
+    openHist(0);
     cy.contains('.v-list__tile__title', '접속기록 이력').should('be.visible').click({ force: true });
     cy.wait(3000);
 

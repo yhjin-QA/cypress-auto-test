@@ -18,7 +18,8 @@ const note = (k, v) => {
   cy.writeFile('cypress/probe/D14S_관찰.json', obs, { log: false });
 };
 // [2026-11-23] 2.9.9.0: 대상명이 영문 「[Anomaly Result] : alert list」로 바뀜 (9999 없이 정상 조회 → 0039022 해결)
-const TARGET = '[Anomaly Result] : alert list';
+// [2.9.11.0 !1734-17 · Mantis 39388 해결] 대상이 메뉴 경로 「분석 > 이상행위 > 사용자 이상행위 결과」 로 기록됨 (12-09 .21 응답 확인)
+const TARGET = '분석 > 이상행위 > 사용자 이상행위 결과';
 
 describe('14_Depth_관리자페이지 설정_관리자_운영이력_선택조회', () => {
   A.ignoreErrors();

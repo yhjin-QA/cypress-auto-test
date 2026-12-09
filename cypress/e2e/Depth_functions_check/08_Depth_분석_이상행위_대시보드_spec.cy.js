@@ -339,8 +339,9 @@ describe('08_Depth_분석_이상행위_대시보드', () => {
     cy.then(() => { tabReq.length = 0; });
     cy.get('body').type('{esc}');
     cy.contains('button', '점검').click({ force: true });
-    cy.contains('.side-sub-menu-title', '이상행위 대시보드').click({ force: true });
-    cy.url({ timeout: 15000 }).should('include', '/inspection/anomalyMonitoringDashboard');
+    // [2.9.11.0 !1675] 점검 > 「모니터링 대시보드」 · 주소 /inspection/monitoringDashboard
+    cy.contains('.side-sub-menu-title', /^\s*(이상행위 대시보드|모니터링 대시보드)\s*$/).click({ force: true });
+    cy.url({ timeout: 15000 }).should('match', /\/inspection\/(anomalyMonitoring|monitoring)Dashboard/);
     cy.wait(8000);
     A.dumpScreen('D08D_12_점검_이상행위대시보드');
     cy.get('body').should(($b) => expect(t($b[0]), '켜진 정책이 있을 때 「정책이 없어 접속기록 기준」 안내').not.to.include('활성화된 이상행위 정책이 없어'));
@@ -356,7 +357,9 @@ describe('08_Depth_분석_이상행위_대시보드', () => {
         cy.writeFile('cypress/probe/D08D_12_점검대시보드.json', { 위험도별: bySev, 합계: sum, 화면_오늘이상행위: card, 분석대시보드오늘: td, 보기버튼: ['이상행위', '접속기록'].filter((x) => body.includes(x)) });
         cy.log(`점검 이상행위 대시보드 오늘 경보 ${JSON.stringify(bySev)} 합계 ${sum} · 카드 ${card} / 분석 대시보드 오늘 ${td}건`);
         cy.then(() => {
-          expect(body, '제목 (켜진 정책이 있으면 이상행위 보기)').to.include('이상행위 모니터링 대시보드');
+          // [12-09 · 2.9.11.0 !1675] 제목이 「이상행위 모니터링 대시보드」 → 「모니터링 대시보드」 + 부제 「접속기록 · 이상행위 탐지 결과」 · 보기는 이상행위/접속기록 단추
+          expect(body, '제목 「모니터링 대시보드」 (!1675)').to.include('모니터링 대시보드');
+          expect(body, '부제 「이상행위 탐지 결과」 (켜진 정책이 있으면 이상행위 보기)').to.include('이상행위 탐지 결과');
           expect(Object.keys(bySev).sort(), '위험도별 경보 조회 (심각 · 경계 · 주의)').to.deep.equal(['1', '2', '3']);
           expect(sum, '위험도별 오늘 경보 합계 = 분석 대시보드 오늘 건수').to.eq(td);
           expect(card, '「오늘 이상행위」 카드 = 분석 대시보드 오늘 건수').to.eq(td);

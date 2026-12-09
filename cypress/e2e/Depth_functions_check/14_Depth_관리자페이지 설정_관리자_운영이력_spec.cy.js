@@ -384,6 +384,13 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
       .first()
       .as('autoUserRow');
 
+    // [12-09 기록] 2.9.11.0 에서 [설명] 칸이 '[Manager] : Create' 와 달라 실패 → 실제 행의 칸별 글자 기록
+    cy.get('@autoUserRow').then(($tr) => {
+      cy.writeFile('cypress/probe/D14OL_추가행.json', {
+        칸: [...$tr.find('td')].map((td) => (td.innerText || '').replace(/\s+/g, ' ').trim()),
+        설명링크: [...$tr.find('a')].map((a) => `${a.className} | ${(a.innerText || '').trim()}`),
+      }, { log: false });
+    });
     // 3. 해당 행 상세 검증
     cy.get('@autoUserRow').should('be.visible').within(() => {
       // [발생자]
@@ -402,7 +409,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
       cy.contains('span.ellipsis', exact(TARGET_TEXT)).should('be.visible');
 
       // [설명]
-      cy.contains('a.ellipsis.text-xs-left', exact(DESC_TEXT)).should('be.visible');
+      cy.contains('a.ellipsis', exact(DESC_TEXT)).should('be.visible');
 
       // [결과]
       cy.contains('td', exact('성공')).should('be.visible');
@@ -489,7 +496,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
       cy.contains('span.ellipsis', exactDel(DEL_TARGET_TEXT)).should('be.visible');
 
       // [설명]
-      cy.contains('a.ellipsis.text-xs-left', exactDel(DEL_DESC_TEXT)).should('be.visible');
+      cy.contains('a.ellipsis', exactDel(DEL_DESC_TEXT)).should('be.visible');
 
       // [결과]
       cy.contains('td', exactDel('성공')).should('be.visible');

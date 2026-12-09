@@ -59,8 +59,16 @@ const dumpNet = () => cy.get('@at.all', { log: false }).then((xs) => cy.writeFil
 const go = () => {
   cy.visit('/logcatch/com/siteMap');
   cy.wait(2500);
-  cy.contains('button', '검출').click({ force: true });
-  cy.wait(1500);
+  // [12-09] 사이드 메뉴 「검출」 클릭 뒤 서브메뉴가 안 펼쳐지는 경우가 있어 최대 3번 다시 클릭
+  const openSub = (n) => {
+    cy.contains('button', '검출').click({ force: true });
+    cy.wait(1500);
+    cy.get('body').then(($b) => {
+      const ok = $b.find('.v-list__tile__title').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && t(e) === '행위유형 관리').length > 0;
+      if (!ok && n < 3) { cy.log(`↻ 검출 서브메뉴 안 보임 → 다시 클릭 (${n + 1})`); if (n === 1) { cy.reload(); cy.wait(2500); } openSub(n + 1); }
+    });
+  };
+  openSub(0);
   cy.get('.v-list__tile__title').filter(':visible').filter((i, e) => t(e) === '행위유형 관리').first().click({ force: true });
   cy.wait('@pl', { timeout: 20000 });
   cy.get('table.v-datatable', { timeout: 15000 }).filter(':visible').should('have.length.at.least', 1);

@@ -365,6 +365,12 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
    cy.wait(1000); 
     
+   // [2.9.11.0 !1734-1] 부서장 설정을 켠 채 저장하면 「부서장 설정」 확인창(권한 그룹 ComplianceManagers 로 변경 안내)이 먼저 뜸 → 확인
+   //   (테스트 사용자 auto… 는 관리자 계정이 없어 권한 그룹 변경 대상 없음)
+   cy.get('body').then(($b) => {
+     const dlg = $b.find('.v-dialog--active').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && /부서장/.test(e.textContent || ''))[0];
+     if (dlg) { cy.log('ℹ️ [!1734-1] 부서장 설정 확인창 → 확인'); cy.wrap(dlg).find('.v-btn').filter((i, e) => /^\s*확인\s*$/.test(e.textContent || '')).first().click({ force: true }); cy.wait(1000); }
+   });
    // 수정했습니다.  알림창(Snackbar) 포착 및 텍스트 검증
    cy.get('.v-snack__content', { timeout: 15000 }).should('be.visible').and('contain', '수정'); // '수정' 문구 포함 확인
 
@@ -458,7 +464,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     const stateSel = () => cy.get('input[aria-label="조건"]', { timeout: 20000 }).filter((i, e) => !e.closest('.v-dialog')).first().closest('.v-select');
     const search = () => { cy.get('.v-btn__content').filter((i, e) => vis(e) && /^검색/.test(tx(e)) && !/조건/.test(tx(e)) && !e.closest('.v-dialog')).first().click({ force: true }); cy.wait(2500); };
 
-    it('[2.9.10.0] 정보 사용자 상태 「전체」 (!1640) · 아이디 칩 검증 (!1665)', { retries: 0 }, () => {
+    it('[2.9.10.0] 정보 사용자 상태 「전체」 (!1640) · 아이디 입력 검증 (!1665 · !1732 쉼표 구분)', { retries: 0 }, () => {
       A.ignoreErrors();
       A.loginAdmin();
       goPage();
@@ -486,7 +492,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
       stateSel().then(($s) => { R.상태_전체로 = tx($s.find('.v-select__selections')[0]); note(); });
       listCount('건수_전체로');
 
-      // ---- !1665 아이디 칩 ----
+      // ---- !1665 · !1732 아이디 입력 ----
       cy.get('.material-icons').filter((i, e) => vis(e) && tx(e) === 'add' && !e.closest('.v-dialog')).last().closest('button').click({ force: true });
       cy.wait(2000);
       const form = () => cy.get('body').then(($b) => {
@@ -505,16 +511,13 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
       form().find('input[aria-label="이름"]').first().click({ force: true });
       cy.wait(1200);
       idState('아이디_입력후이동');
-      // 칩 지우기 : 칩에는 닫기 단추가 없고 칸 오른쪽 「X」(지우기 아이콘)로 지움 · 없으면 Backspace 두 번
-      form().then(($f) => {
-        const box = $f.find('input[aria-label="아이디"]').first().closest('.v-input');
-        const c = box.find('.v-input__icon--clear .v-icon, .v-input__icon--clear button, .v-chip__close').first();
-        R.칩지우기 = c.length ? '지우기 아이콘' : 'Backspace';
-        if (c.length) cy.wrap(c).click({ force: true });
-        else cy.wrap(box.find('input[aria-label="아이디"]').first()).click({ force: true }).type('{backspace}{backspace}', { force: true });
-      });
-      cy.wait(800);
-      form().find('input[aria-label="아이디"]').first().click({ force: true });
+      // [12-09 · 2.9.11.0 !1732 · Mantis 36802] 아이디 칸이 칩 입력 → 「쉼표 구분 단일 입력」으로 바뀜 → 칩 대신 입력값으로 확인
+      //   (1) 값 입력 후 이동 : 값 유지 · 오류 없음  (2) 「a,b」 다중 입력 유지  (3) 비운 채 이동 : 필수 오류
+      form().find('input[aria-label="아이디"]').first().clear({ force: true }).type('zzautochip01,zzautochip02', { force: true });
+      form().find('input[aria-label="이름"]').first().click({ force: true });
+      cy.wait(1200);
+      idState('아이디_다중입력후이동');
+      form().find('input[aria-label="아이디"]').first().clear({ force: true });
       form().find('input[aria-label="이름"]').first().click({ force: true });
       cy.wait(1200);
       idState('아이디_비운채이동');
@@ -535,10 +538,12 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         expect(R.상태_전체로, '[!1640] 상태를 고른 뒤 「전체」 선택').to.eq('전체');
         expect(R.건수_전체로.건수, '[!1640] 「전체」로 되돌리면 필터 해제 (처음 건수)').to.eq(R.건수_처음.건수);
         expect(R.건수_상태선택.건수, `[!1640] 「${R.고른상태}」 결과는 전체 이하`).to.be.at.most(R.건수_처음.건수);
-        expect(R.아이디_입력후이동.칩, '[!1665] Enter 없이 이동 → 칩 1개로 확정').to.deep.eq(['zzautochip01']);
-        expect(R.아이디_입력후이동.오류, '[!1665] 값이 있으면 「필수 선택 항목입니다」 오류 없음').to.eq(false);
+        expect(R.아이디_입력후이동.입력값, '[!1732] Enter 없이 이동 → 입력값 유지').to.eq('zzautochip01');
+        expect(R.아이디_입력후이동.오류, '[!1665 · !1732] 값이 있으면 「필수 선택 항목입니다」 오류 없음').to.eq(false);
+        expect(R.아이디_다중입력후이동.입력값, '[!1732] 쉼표 구분 다중 입력 유지').to.eq('zzautochip01,zzautochip02');
+        expect(R.아이디_다중입력후이동.오류, '[!1732] 다중 입력도 오류 없음').to.eq(false);
         expect(R.취소단추, '(정리) 「취소」 단추로 추가 패널 닫음').to.eq(true);
-        expect(R.아이디_비운채이동.칩, '[!1665] (준비) 칩을 지웠음').to.deep.eq([]);
+        expect(R.아이디_비운채이동.입력값, '(준비) 아이디 칸을 비웠음').to.eq('');
         expect(R.아이디_비운채이동.메시지.join(' '), '[!1665] 비운 채 이동하면 필수 오류 유지').to.match(/필수/);
       });
     });

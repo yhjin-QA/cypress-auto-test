@@ -441,8 +441,10 @@ describe('로그캐치 사이트 테스트', () => {
       });
 
       // 엑셀 다운로드 창 : 비어 있는 선택칸은 첫 항목 · detail 이면 「상세」 체크 · 저장 → 새 파일
-      const doExcel = (key, detail) => {
-        R[key] = {};
+      // [12-09 · Mantis 0039483] 두 번째 요청은 파일이 안 오고, 다시 한 번 요청하면 내려옴 (윤호 수동 확인)
+      //   → 60초 안에 안 오면 같은 조건으로 다시 요청 (최대 3번) · 몇 번째에 내려왔는지 R[key].요청기록 · R.관찰_0039483 에 남김
+      const doExcel = (key, detail, attempt = 1) => {
+        if (attempt === 1) R[key] = { 요청기록: [] };
         let before = [];
         cy.task('readDirectory', 'cypress/downloads').then((f0) => { before = f0; });
         cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').click({ force: true });
@@ -484,12 +486,20 @@ describe('로그캐치 사이트 테스트', () => {
         const waitX = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
           const nw = fs.filter((x) => !before.includes(x) && !/\.(crdownload|tmp)$/.test(x));
           // [12-09] 2.9.11.0 .21 에서 「상세 포함」 파일이 2분 안에 안 내려옴 → 3분까지 기다림
-          if (nw.length || n >= 36) return nw;
+          if (nw.length || n >= (attempt < 3 ? 12 : 36)) return nw;
           cy.wait(5000, { log: false });
           return waitX(n + 1);
         });
         return waitX().then((nw) => {
           R[key].새파일 = nw;
+          R[key].요청기록.push({ 번째: attempt, 파일: nw.length ? nw : '안 옴' });
+          if (!nw.length && attempt < 3) {
+            nX();
+            cy.log(`⚠️ [0039483] ${key} ${attempt}번째 요청 파일 안 옴 → 다시 요청`);
+            cy.get('body').then(($b) => { const c = $b.find('.v-snack__content .v-btn, .v-snack__content button').filter((i, e) => vis(e)); if (c.length) cy.wrap(c).click({ force: true, multiple: true }); });
+            return doExcel(key, detail, attempt + 1);
+          }
+          if (attempt > 1) R.관찰_0039483 = `${key} : ${attempt - 1}번 요청에서 파일이 안 오고 ${nw.length ? `${attempt}번째에 내려옴` : `${attempt}번째도 안 옴`}`;
           nX();
           const x = nw.find((y) => /\.(zip|xlsx?)$/i.test(y));
           // [12-09] 파일이 없을 때 [] 를 바로 돌려주면 cy 명령(nX)과 섞여 「mixing up async and sync」 오류 → cy.wrap 으로 감싸 아래 판정(파일이 내려옴)에서 실패하게 함
@@ -501,14 +511,9 @@ describe('로그캐치 사이트 테스트', () => {
       doExcel('상세미포함', false).then((r) => { rowsA = r; nX(); });
       cy.wait(3000);
       // [12-09 · Mantis 0039483] 2.9.11.0 .21 : 파일 다운로드 탭에서 엑셀 다운로드를 연달아 요청하면 두 번째 파일이 내려오지 않음
-      //   (「엑셀 다운로드 요청에 성공했습니다.」 알림만 · 다른 탭에 갔다 오면 정상 — 윤호 수동 확인) → 우회 : 통합 탭에 갔다가 돌아와 다시 검색한 뒤 두 번째 요청
+      //   (「엑셀 다운로드 요청에 성공했습니다.」 알림만 · 새로 고침이나 다른 탭 이동 없이 다시 한 번 요청하면 내려옴 — 윤호 수동 확인)
       //   결함이 고쳐지면 이 블록을 지워 연속 요청으로 확인
-      //   [12-09 2차] 탭만 오가는 우회로는 여전히 안 내려옴 → 화면 새로 고침(F5) 후 다시 검색해 두 번째 요청
-      cy.reload();
-      cy.wait(6000);
-      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
-      cy.wait('@B02F_list', { timeout: 30000 });
-      cy.wait(2500);
+      //   [12-09 2차] 탭 이동 · 새로 고침(F5) 모두 안 풀림 → [12-09 3차] 안 오면 다시 요청 (doExcel 안에서 최대 3번)
       doExcel('상세포함', true).then((r) => { rowsB = r; nX(); });
 
       // ---------- 비교 · 판정 ----------
@@ -1064,8 +1069,24 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
 });
 
     // 엑셀 다운로드 클릭하는 코드 
-    cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').click({ force: true });
-    cy.wait(1000);
+    // [12-09 · Mantis 0039483 관련] 앞 파일 다운로드 탭 엑셀 뒤 통합 탭에서 「엑셀 다운로드」를 눌러도 창이 안 열림 (.21 2.9.11.0)
+    //   → 창이 안 열리면 10초 뒤 다시 누름 (최대 4번) · 몇 번째에 열렸는지 cypress/probe/B02_통합엑셀창.json 에 기록
+    const openExcelDlg = (n = 1) => {
+      cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').click({ force: true });
+      cy.wait(1500);
+      return cy.get('body').then(($b) => {
+        const open = $b.find('.v-dialog--active').filter((i, e) => !!(e.offsetWidth || e.offsetHeight)).length > 0;
+        if (open || n >= 4) {
+          cy.writeFile('cypress/probe/B02_통합엑셀창.json', { 시각: new Date().toISOString(), 열림: open, 번째: n }, { log: false });
+          if (n > 1) cy.log(`⚠️ [0039483 관련] 통합 탭 엑셀 다운로드 창 : ${n}번째 눌러서 ${open ? '열림' : '안 열림'}`);
+          return;
+        }
+        cy.get('body').then(($c) => { const x = $c.find('.v-snack__content .v-btn, .v-snack__content button').filter((i, e) => !!(e.offsetWidth || e.offsetHeight)); if (x.length) cy.wrap(x).click({ force: true, multiple: true }); });
+        cy.wait(10000);
+        openExcelDlg(n + 1);
+      });
+    };
+    openExcelDlg();
     // 엑셀 파일 다운로드 확인창 진행
     // 파일다운로드 그룹 선택 (팝업창에서찾기 )
     cy.get('.v-dialog--active').find('.v-select__selections').first().click({ force: true });
@@ -1222,8 +1243,16 @@ cy.get('tbody tr')
       const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
       const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
       const R = { 시각: new Date().toISOString() };
-      const bsn = () => cy.get('input[aria-label="업무시스템"]').filter(':visible').first().closest('.v-input');
+      // [12-09] 업무시스템 칩이 있으면 입력란이 숨겨져 :visible 로 안 잡힘 → 보이는 칸(.v-input)으로 찾음
+      const bsn = () => cy.get('input[aria-label="업무시스템"]').then(($i) => cy.wrap($i.toArray().map((e) => e.closest('.v-input')).filter((v) => v && vis(v))[0]));
+      // [12-09] 「접속 메뉴」 입력칸이 화면에 2개(다른 탭의 숨은 칸 포함) → .first() 가 숨은 칸을 집어 ✕ · 클릭이 엉뚱한 칸에 감 → 보이는 칸(.v-input)만
+      const menu = () => cy.get('input[aria-label="접속 메뉴"]').then(($i) => cy.wrap($i.toArray().map((e) => e.closest('.v-input')).filter((v) => v && vis(v))[0]));
+      // [12-09 · Mantis 0039486] 업무시스템을 바꿔도 이전 업무시스템의 접속 메뉴 선택이 남아 조건이 꼬임 → 우회 : 시작 전 · 끝난 뒤 접속 메뉴 선택을 지움 (✕)
+      //   0039486 이 고쳐지면 clearMenu 를 빼고, 업무시스템을 바꾼 뒤 접속 메뉴 선택이 자동으로 풀리는지 판정으로 바꿈
+      const clearMenu = () => menu().then(($v) => { const c = $v.find('.v-input__icon--clear .v-icon')[0]; R.접속메뉴_지우기전 = tx($v.find('.v-select__selections')[0]); if (c) cy.wrap(c).click({ force: true }); });
       cy.get('body').type('{esc}');
+      clearMenu();
+      cy.wait(800);
       bsn().then(($v) => { const c = $v.find('.v-input__icon--clear .v-icon')[0]; if (c) cy.wrap(c).click({ force: true }); });
       cy.wait(800);
       bsn().find('.v-input__slot').click({ force: true });
@@ -1231,18 +1260,28 @@ cy.get('tbody tr')
       ['리눅스_VIP고객', 'JEUS_CRM고객관리'].forEach((n) => cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', n).scrollIntoView().click({ force: true }));
       cy.get('body').type('{esc}');
       cy.wait(1000);
-      cy.get('input[aria-label="접속 메뉴"]').filter(':visible').first().click({ force: true });
-      cy.wait(1500);
+      // [12-09] 접속 메뉴 칩이 있으면 입력칸이 숨겨져 :visible 로 안 잡힘 → 칸(.v-input__slot)을 누름
+      // [12-09] 칸(.v-input__slot)만 누르면 목록은 열리는데 안내가 안 뜸 (손으로 누르면 목록 + 안내 같이 뜸) → 보이는 칸 안의 입력란(input)을 직접 누름
+      menu().find('input[aria-label="접속 메뉴"]').first().click({ force: true });
+      // [12-09] 앞 실행에서 화면에는 「알림」 창이 떴는데 기록(안내)이 빈 값 → 창 종류에 상관없이 보이는 글자에 안내 문구가 나올 때까지 최대 8초 기다린 뒤 읽음
+      cy.get('body', { timeout: 8000 }).should(($b) => {
+        const hit = $b.find('*').filter((i, e) => vis(e) && !e.children.length && /하나만 선택|업무시스템을 선택/.test(tx(e))).length;
+        expect(hit, '접속 메뉴 클릭 뒤 안내 문구').to.be.greaterThan(0);
+      });
       cy.get('body').then(($b) => {
-        R.안내 = $b.find('.v-dialog--active, .v-snack__content, .v-alert, [role="alert"]').filter((i, e) => vis(e)).toArray().map(tx).filter(Boolean).join(' | ').slice(0, 300);
+        const box = $b.find('*').filter((i, e) => vis(e) && !e.children.length && /하나만 선택|업무시스템을 선택/.test(tx(e))).first();
+        R.안내 = tx(box[0]);
+        R.안내창 = tx(box.closest('.v-dialog, .v-card, .v-snack, [role="dialog"], [role="alert"]')[0]).slice(0, 200);
         cy.writeFile('cypress/probe/B02_38305.json', R, { log: false });
         // 안내창 닫기 (확인 · Esc)
         const ok = $b.find('.v-dialog--active .v-btn').filter((i, e) => vis(e) && /^(확인|OK)$/.test(tx(e)))[0];
         if (ok) cy.wrap(ok).click({ force: true }); else cy.get('body').type('{esc}');
       });
       cy.wait(800);
-      // 업무시스템 선택 되돌림
+      // 업무시스템 · 접속 메뉴 선택 되돌림
       bsn().then(($v) => { const c = $v.find('.v-input__icon--clear .v-icon')[0]; if (c) cy.wrap(c).click({ force: true }); });
+      cy.wait(800);
+      clearMenu();
       cy.then(() => expect(R.안내, '[!1200 · 38305] 업무시스템 2개 선택 시 「접속메뉴 검색은 업무시스템을 하나만 선택해주세요.」').to.match(/하나만 선택/));
     }
 
