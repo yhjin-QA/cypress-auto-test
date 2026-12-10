@@ -128,11 +128,14 @@ const sectionCard = (p, name) => {
   while (c.parentElement && c.parentElement !== p && c.parentElement.querySelectorAll('.c-headline').length === 1) c = c.parentElement;
   return c;
 };
-const ensureOpen = (tab, n = 0) => pane(tab).then(($p) => {
+// [12-10] Auto-PC 에서 변경 이력이 늦게 그려지는 사이 「접힘」으로 보고 화살표를 눌러 오히려 접어 버림 → 변경 이력 머리 [] 실패
+//   → 누르기 전 8초까지 기다리고, 누른 뒤에도 안 채워지면(잘못 접은 경우) 한 번 더 눌러 되돌림 (구역마다 최대 2번)
+const ensureOpen = (tab, n = 0, clicks = 0) => pane(tab).then(($p) => {
   const p = $p[0];
   const closed = SECTIONS.filter((S) => { const c = sectionCard(p, S.name); return c && !S.filled(c); });
   if (!closed.length) return;
-  if (n < 3) { cy.wait(1000, { log: false }); ensureOpen(tab, n + 1); return; }
+  if (n < 8) { cy.wait(1000, { log: false }); ensureOpen(tab, n + 1, clicks); return; }
+  if (clicks >= 2) return;
   closed.forEach((S) => {
     const c = sectionCard(p, S.name);
     const icon = [...c.querySelectorAll('i, .v-icon')].find((i) => /^(keyboard_arrow_(down|up)|expand_(more|less))$/.test(t(i)));
@@ -140,6 +143,7 @@ const ensureOpen = (tab, n = 0) => pane(tab).then(($p) => {
     cy.wrap(icon || c.querySelector('.c-headline')).scrollIntoView().click({ force: true });
     cy.wait(1500);
   });
+  ensureOpen(tab, 5, clicks + 1);
 });
 // check 가 통과할 때까지 다시 읽음 → 읽은 값을 넘김
 const state = (tab, check) => { ensureOpen(tab); return pane(tab).should(($p) => {
