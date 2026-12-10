@@ -905,6 +905,13 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
 // 엑셀 다운로드 
 // ========================================== 
 
+    // [12-10 · Mantis 0039517] 주체정보 추적 엑셀 다운로드 태스크가 끝나지 않고 로그를 수 GB 반복 기록 → .21 /home 100% · 서비스 전체 응답 없음
+    //   → 수정 빌드 전까지 엑셀 다운로드 요청 자체를 보내지 않음 (생략만 기록). 수정 확인되면 false 로 되돌릴 것
+    const SKIP_EXCEL_0039517 = true;
+    if (SKIP_EXCEL_0039517) {
+      cy.log('⏭️ [0039517] 주체정보 추적 엑셀 다운로드 생략 — 디스크 가득 참 장애 재발 방지');
+      cy.writeFile('cypress/probe/D02U_엑셀_생략.json', { 시각: new Date().toISOString(), 생략_0039517: '주체정보 추적 엑셀 다운로드 태스크 미종료·로그 수 GB 기록 결함으로 수정 빌드 전까지 생략' }, { log: false });
+    } else {
     // [수정 1] 다운로드 전 현재 파일 목록 스냅샷 저장
     cy.task('readDirectory', 'cypress/downloads').as('filesBefore');
  
@@ -1016,6 +1023,7 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
     });
  
     cy.log('✅ 사용자 추적 엑셀 다운로드 전체 플로우 확인 완료!');
+    } // SKIP_EXCEL_0039517
 
     // ==========================================
     // [FINAL] 테스트 종료 및 메뉴 닫기
