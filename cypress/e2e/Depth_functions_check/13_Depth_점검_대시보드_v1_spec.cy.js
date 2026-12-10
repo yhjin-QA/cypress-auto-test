@@ -634,7 +634,8 @@ cy.log('🎉 점검 대시보드 모든 차트 팝업 검증 완료!');
     it('[2.9.9.0] !1453 이상행위 대시보드 — 신규 기록 카드 · 접속 내용 · 평소 사용 현황 · 카드 클릭 접속기록 (0039151)', { retries: 0 }, () => {
       A.ignoreErrors();
       A.loginAdmin();
-      cy.visit('/logcatch/inspection/anomalyMonitoringDashboard');
+      // [12-10 · 2.9.11.0 !1675] 주소가 /inspection/anomalyMonitoringDashboard → /inspection/monitoringDashboard (옛 주소는 404)
+      cy.visit('/logcatch/inspection/monitoringDashboard');
       // [12-09] 제목 요소 안에 다른 요소가 섞여 「자식 없는 요소」로는 0개 → 요소가 직접 가진 글자로 찾음
       // [2.9.11.0 !1675] 사이드 메뉴 이름도 「모니터링 대시보드」 → contains 가 닫힌 메뉴(숨김) 항목을 집음 → 펼침 메뉴 밖 보이는 글자만
       cy.get('body', { timeout: 30000 }).should(($b) => { const hit = $b.find('*').filter((i, e) => !e.closest('.v-menu__content') && /모니터링 대시보드/.test([...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('')) && !!(e.offsetWidth || e.offsetHeight)).length; expect(hit, '화면에 「모니터링 대시보드」 제목').to.be.greaterThan(0); });

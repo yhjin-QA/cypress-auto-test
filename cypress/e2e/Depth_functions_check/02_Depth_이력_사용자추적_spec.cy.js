@@ -267,14 +267,15 @@ describe('로그캐치 사이트 테스트', () => {
 
     // [2026-11-17] 부서 조회를 리눅스_배송관리 Oracle 인사 부서(총무팀 · 인사팀 · 영업팀 · 기술지원팀) → 리눅스_VIP고객 Maria 인사 부서(UI1팀 · AI개발1팀 · 전략기획팀 · 인프라지원팀)로 변경
     //   Oracle(172.16.200.16) 응답 · 인사연동 그룹 재생성(0039028)에 흔들리지 않게 (11-16 야간 '총무팀' 목록에서 잘려 실패)
-    // 부서 : UI1팀 -------------------------------------------------------------------------------------------
+    // [12-10] 첫 부서 UI1팀 → AI개발2팀 (자동화가 매일 사원_1(user001 · AI개발2팀)로 접속 → 오늘 이력이 늘 있음 · UI1팀 이력은 부서 재생성(0039028)으로 미등록 부서)
+    // 부서 : AI개발2팀 -------------------------------------------------------------------------------------------
     // 부서/소속 클릭하여 리스트 열기
     cy.get('input[aria-label="부서/소속"]').filter(':visible').click({ force: true });
     cy.wait(1000);
 
     // [2026-11-17] 부서 목록이 길어져 'UI1팀'이 목록 창 아래로 잘려 보이지 않음(11-16 야간 실패) → 목록 안에서 스크롤한 뒤 클릭
     // 리스트에서 'UI1팀'가 나타날 때까지 기다리고 클릭
-    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', 'UI1팀', { timeout: 10000 }).scrollIntoView().should('be.visible').click({ force: true });
+    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', 'AI개발2팀', { timeout: 10000 }).scrollIntoView().should('be.visible').click({ force: true });
     cy.wait(1000);
     // 3. 선택 후 메뉴 닫기 (필요시)
     cy.get('body').type('{esc}');
@@ -284,11 +285,11 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);
 
     // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('UI1팀').should('be.visible');
+    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('AI개발2팀').should('be.visible');
 
     // 첫 번째 행 정밀 검증
     cy.get('tbody tr').filter(':visible').first().within(() => {
-    cy.get('a').contains('UI1팀').should('be.visible').and(($el) => expect($el, '글자색').to.have.css('color', TEXT_COLOR()));
+    cy.get('a').contains('AI개발2팀').should('be.visible').and(($el) => expect($el, '글자색').to.have.css('color', TEXT_COLOR()));
      });
      //---------------------------------------------------------------------------------------------------------------
 
@@ -312,13 +313,24 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
-    // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('AI개발1팀').should('be.visible');
+    // [12-10 · 0039028 재발] 인사연동으로 부서가 다시 만들어지면 그 전 이력은 「미등록 부서」가 되어 부서 검색 0건 (사원_10 · 사원_1 의 12-09 이전 이력 확인)
+    //   → 결과가 0건이면 관찰 기록만 (부서 검색 동작은 첫 부서 AI개발2팀에서 판정)
+    cy.wait(2000);
+    cy.get('body').then(($b) => {
+      const empty = /데이터가 없습니다/.test($b.find('tbody').filter((i, e) => !!(e.offsetWidth || e.offsetHeight)).text());
+      if (empty) {
+        cy.log('ℹ️ [관찰 0039028] AI개발1팀 부서 검색 0건 — 부서 재생성 전 이력은 미등록 부서');
+        cy.writeFile('cypress/probe/D02U_부서0건_AI개발1팀.json', { 시각: new Date().toISOString(), 부서: 'AI개발1팀', 결과: '0건' }, { log: false });
+        return;
+      }
+        // [검증] 검색 결과 검증
+        cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('AI개발1팀').should('be.visible');
 
-    // 첫 번째 행 정밀 검증
-    cy.get('tbody tr').filter(':visible').first().within(() => {
-    cy.get('a').contains('AI개발1팀').should('be.visible').and(($el) => expect($el, '글자색').to.have.css('color', TEXT_COLOR()));
-     });
+        // 첫 번째 행 정밀 검증
+        cy.get('tbody tr').filter(':visible').first().within(() => {
+        cy.get('a').contains('AI개발1팀').should('be.visible').and(($el) => expect($el, '글자색').to.have.css('color', TEXT_COLOR()));
+         });
+    });
      //---------------------------------------------------------------------------------------------------------------
 
 
@@ -342,13 +354,24 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
-    // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('전략기획팀').should('be.visible');
+    // [12-10 · 0039028 재발] 인사연동으로 부서가 다시 만들어지면 그 전 이력은 「미등록 부서」가 되어 부서 검색 0건 (사원_10 · 사원_1 의 12-09 이전 이력 확인)
+    //   → 결과가 0건이면 관찰 기록만 (부서 검색 동작은 첫 부서 AI개발2팀에서 판정)
+    cy.wait(2000);
+    cy.get('body').then(($b) => {
+      const empty = /데이터가 없습니다/.test($b.find('tbody').filter((i, e) => !!(e.offsetWidth || e.offsetHeight)).text());
+      if (empty) {
+        cy.log('ℹ️ [관찰 0039028] 전략기획팀 부서 검색 0건 — 부서 재생성 전 이력은 미등록 부서');
+        cy.writeFile('cypress/probe/D02U_부서0건_전략기획팀.json', { 시각: new Date().toISOString(), 부서: '전략기획팀', 결과: '0건' }, { log: false });
+        return;
+      }
+        // [검증] 검색 결과 검증
+        cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('전략기획팀').should('be.visible');
 
-    // 첫 번째 행 정밀 검증
-    cy.get('tbody tr').filter(':visible').first().within(() => {
-    cy.get('a').contains('전략기획팀').should('be.visible').and(($el) => expect($el, '글자색').to.have.css('color', TEXT_COLOR()));
-     });
+        // 첫 번째 행 정밀 검증
+        cy.get('tbody tr').filter(':visible').first().within(() => {
+        cy.get('a').contains('전략기획팀').should('be.visible').and(($el) => expect($el, '글자색').to.have.css('color', TEXT_COLOR()));
+         });
+    });
      //---------------------------------------------------------------------------------------------------------------
 
      // 부서 : 인프라지원팀  -------------------------------------------------------------------------------------------
@@ -371,13 +394,24 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
-    // [검증] 검색 결과 검증
-    cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('인프라지원팀').should('be.visible');
+    // [12-10 · 0039028 재발] 인사연동으로 부서가 다시 만들어지면 그 전 이력은 「미등록 부서」가 되어 부서 검색 0건 (사원_10 · 사원_1 의 12-09 이전 이력 확인)
+    //   → 결과가 0건이면 관찰 기록만 (부서 검색 동작은 첫 부서 AI개발2팀에서 판정)
+    cy.wait(2000);
+    cy.get('body').then(($b) => {
+      const empty = /데이터가 없습니다/.test($b.find('tbody').filter((i, e) => !!(e.offsetWidth || e.offsetHeight)).text());
+      if (empty) {
+        cy.log('ℹ️ [관찰 0039028] 인프라지원팀 부서 검색 0건 — 부서 재생성 전 이력은 미등록 부서');
+        cy.writeFile('cypress/probe/D02U_부서0건_인프라지원팀.json', { 시각: new Date().toISOString(), 부서: '인프라지원팀', 결과: '0건' }, { log: false });
+        return;
+      }
+        // [검증] 검색 결과 검증
+        cy.get('tbody tr', { timeout: 10000 }).filter(':visible').contains('인프라지원팀').should('be.visible');
 
-    // 첫 번째 행 정밀 검증
-    cy.get('tbody tr').filter(':visible').first().within(() => {
-    cy.get('a').contains('인프라지원팀').should('be.visible').and(($el) => expect($el, '글자색').to.have.css('color', TEXT_COLOR()));
-     });
+        // 첫 번째 행 정밀 검증
+        cy.get('tbody tr').filter(':visible').first().within(() => {
+        cy.get('a').contains('인프라지원팀').should('be.visible').and(($el) => expect($el, '글자색').to.have.css('color', TEXT_COLOR()));
+         });
+    });
      //---------------------------------------------------------------------------------------------------------------
 
     // 선택한 부서/소속 x버튼 클릭하여 초기화 

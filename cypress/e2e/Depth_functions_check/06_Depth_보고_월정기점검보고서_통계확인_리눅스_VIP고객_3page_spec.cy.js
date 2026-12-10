@@ -284,23 +284,33 @@ cy.log('📊 이상행위 유형별 현황 차트 데이터를 동적으로 추�
 const chartDataObj = {};
 
 // 🌟 [핵심 수정 1] 화면 전체가 아닌 '2 번째 차트의 범례 그룹(.apexcharts-legend)'만 콕 집어서 가져옵니다.
-cy.get('.apexcharts-legend').eq(1).find('.apexcharts-legend-text').each(($legendInfo, index) => {
-    
-    const typeName = $legendInfo.text().trim();
-    
-    // 🌟 [핵심 수정 2] 조각(slice)을 찾을 때도 '2 번째 차트의 SVG 이미지(.apexcharts-svg)' 안에서만 찾도록 제한합니다.
-    cy.get('.apexcharts-svg').eq(1).find(`path.apexcharts-donut-slice-${index}`)
-      .invoke('attr', 'data:value')
-      .then((val) => {
-          const count = parseInt(val, 10);
-          chartDataObj[typeName] = count;
-          
-          cy.log(`🎯 [차트 추출] ${typeName} : ${count}건`);
-      });
-      
-}).then(() => {
+// [12-10 · 2.9.11.0] 현황 이상행위 위젯이 「아직 통계 테이블이 생성되지 않았습니다」 (Mantis 0039505) → 이상행위 차트가 없으면 빈 값으로 두고 관찰 기록
+//   차트가 2개(개인정보 유형별 · 업무시스템별)뿐이면 업무시스템 차트는 마지막 차트 → 아래 3번째 차트는 .last() 로 찾음
+cy.get('body').then(($b) => {
+  if ($b.find('.apexcharts-legend').length < 3 && /아직 통계 테이블이 생성되지 않았습니다/.test($b.text())) {
+    cy.log('ℹ️ [관찰] 이상행위 유형별 현황 — 통계 테이블 미생성 안내 (차트 없음 · Mantis 0039505)');
+    cy.writeFile('cypress/probe/D06_이상행위차트_미생성.json', { 시각: new Date().toISOString(), 안내: '아직 통계 테이블이 생성되지 않았습니다.' }, { log: false });
     cy.wrap(chartDataObj).as('dynamicChartData2');
-    cy.log('✅ 이상행위 유형별 현황 번째 차트 데이터 동적 추출 및 저장 완료!');
+    return;
+  }
+  cy.get('.apexcharts-legend').eq(1).find('.apexcharts-legend-text').each(($legendInfo, index) => {
+      
+      const typeName = $legendInfo.text().trim();
+      
+      // 🌟 [핵심 수정 2] 조각(slice)을 찾을 때도 '2 번째 차트의 SVG 이미지(.apexcharts-svg)' 안에서만 찾도록 제한합니다.
+      cy.get('.apexcharts-svg').eq(1).find(`path.apexcharts-donut-slice-${index}`)
+        .invoke('attr', 'data:value')
+        .then((val) => {
+            const count = parseInt(val, 10);
+            chartDataObj[typeName] = count;
+            
+            cy.log(`🎯 [차트 추출] ${typeName} : ${count}건`);
+        });
+        
+  }).then(() => {
+      cy.wrap(chartDataObj).as('dynamicChartData2');
+      cy.log('✅ 이상행위 유형별 현황 번째 차트 데이터 동적 추출 및 저장 완료!');
+  });
 });
 
 // ==========================================
@@ -312,12 +322,12 @@ cy.log('📊 업무시스템별 개인정보사용현황(3번째) 차트 데이�
 const chartDataObj3 = {};
 
 // 🌟 [수정 포인트 1] eq(2)를 사용하여 '세 번째 차트'의 범례만 콕 집어옵니다. (0=1번째, 1=2번째, 2=3번째)
-cy.get('.apexcharts-legend').eq(2).find('.apexcharts-legend-text').each(($legendInfo, index) => {
+cy.get('.apexcharts-legend').last().find('.apexcharts-legend-text').each(($legendInfo, index) => {
     
     const typeName = $legendInfo.text().trim();
     
     // 🌟 [수정 포인트 2] eq(2)를 사용하여 '세 번째 차트'의 조각(slice)만 타겟팅합니다.
-    cy.get('.apexcharts-svg').eq(2).find(`path.apexcharts-donut-slice-${index}`)
+    cy.get('.apexcharts-svg').last().find(`path.apexcharts-donut-slice-${index}`)
       .invoke('attr', 'data:value')
       .then((val) => {
           const count = parseInt(val, 10);

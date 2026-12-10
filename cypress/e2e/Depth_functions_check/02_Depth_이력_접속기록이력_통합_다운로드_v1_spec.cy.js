@@ -272,7 +272,8 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(1000);
 
    
- function downloadAndVerify(downloadType) {
+ // [12-10 · Mantis 0039483] 연속 다운로드 요청이 처리되지 않는 경우가 있음 (다시 요청하면 받아짐) → 60초 안에 파일이 없으면 최대 3번까지 다시 요청 · 요청 횟수 기록
+ function downloadAndVerify(downloadType, req = 1) {
   cy.task('readDirectory', 'cypress/downloads').then((filesBefore) => {
     cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').click({ force: true });
     cy.wait(500);
@@ -291,7 +292,16 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('.v-snack__content', { timeout: 30000 }).should('not.exist');
 
     const checkNewFile = (attempt = 0) => {
-      if (attempt > 30) throw new Error(`❌ [${downloadType}] 다운로드 타임아웃`);
+      if (attempt > 30) {
+        if (req < 3) {
+          cy.log(`↻ [0039483] [${downloadType}] ${req}번째 요청 파일 없음 → 다시 요청`);
+          cy.writeFile(`cypress/probe/D02DL_${downloadType}_재요청.json`, { 유형: downloadType, 실패요청: req, 관찰_0039483: '다운로드 요청 뒤 파일이 생성되지 않아 다시 요청' }, { log: false });
+          cy.get('body').type('{esc}');
+          downloadAndVerify(downloadType, req + 1);
+          return;
+        }
+        throw new Error(`❌ [${downloadType}] 다운로드 타임아웃 (요청 ${req}번)`);
+      }
       cy.task('readDirectory', 'cypress/downloads').then((filesAfter) => {
         const newFile = filesAfter.find(f =>
           !filesBefore.includes(f) && f.includes('log-excel') && f.endsWith('.zip')

@@ -460,12 +460,13 @@ describe('10_Basic_검출_필터', () => {
         expect(s.label, `${T.label} 필터 목록 (N) = 목록 전체 수`).to.eq(s.listTotal);
         expect(s.list.length, `${T.label} 첫 쪽 행 수`).to.eq(Math.min(5, s.listTotal));
         if (!s.listMissing) expect(s.listHead.slice(1, 5), `${T.label} 목록 머리`).to.deep.eq(['설명', '업무시스템', 'Log Tracer', '삭제']);
-        else cy.log(`ℹ️ ${T.label} 등록 필터 0건 — 목록 표가 그려지지 않음 (2.9.9.0)`);
+        // [12-10] should 안에서는 cy 명령을 쓸 수 없음 (등록 필터 0건일 때 cy.log 로 실패) → 0건 기록은 아래 then 의 note 로
         if (T.col) expect(s.listHead[0], `${T.label} 목록 첫 칸 머리`).to.eq(T.col);
         // [관찰] CONTENT-TYPE 제외 첫 칸 머리 : 아래 then 에서 기록만
         expect(s.histHead.slice(0, 4), `${T.label} 변경 이력 머리`).to.deep.eq(['발생 일시', '관리자', 'IP', '조건']);
         expect(s.list.filter((r) => r.join(' ').includes(PREFIX)).length, `${T.label} 임시 값 없음`).to.eq(0);
       }).then((s) => {
+        if (s.listMissing) note(`B10F_탭_${T.label}_목록없음`, '등록 필터 0건 — 목록 표가 그려지지 않음 (2.9.9.0)');
         note(`B10F_탭_${T.label}`, { label: s.label, histTotal: s.histTotal, firstHead: s.listHead[0], histKinds: [...new Set(s.hist.map((r) => r[3]))] });
         if (!T.col) note('B10F_관찰_CONTENT-TYPE_첫칸머리', s.listHead[0] ? `「${s.listHead[0]}」` : '비어 있음');
       });

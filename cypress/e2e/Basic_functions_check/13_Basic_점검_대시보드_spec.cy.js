@@ -496,6 +496,12 @@ describe('로그캐치 사이트 테스트', () => {
         expect(hit, '화면에 「모니터링 대시보드」 제목').to.be.greaterThan(0);
       });
 
+      // [12-10] 켜진 이상행위 정책이 있으면 「이상행위」 보기로 열려 접속기록 요약 카드(최근 7일 개인정보 사용 등)가 없음 → 「접속기록」 보기로 바꿈
+      cy.wait(2000);
+      cy.get('body').then(($b) => {
+        const sw = $b.find('button').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && (e.textContent || '').trim() === '접속기록')[0];
+        if (sw && !$b.text().includes('최근 7일 개인정보 사용')) { cy.wrap(sw).click({ force: true }); cy.wait(3000); }
+      });
       // 1) 요약 카드
       ['최근 7일 개인정보 사용', '오늘 접속기록', '개인정보 사용자'].forEach((l) => cy.contains(l).should('be.visible'));
       ['사용자별 개인정보 사용량 TOP 10', '부서별 개인정보 사용량 TOP 10', '업무시스템별 개인정보 사용량 TOP 10'].forEach((l) => cy.contains('.board-title', l).should('be.visible'));

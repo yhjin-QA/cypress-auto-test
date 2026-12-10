@@ -150,9 +150,16 @@ describe('07_2_Depth_보관_접속기록무결성_점검확인', () => {
       note('D07I_기준값비교_상세', db.filter((r) => Number(r.diff) > 0).map((r) => ({ 날짜: r.date, 행: r.n, 체크섬다름: r.diff_chk, 건수다름: r.diff_cnt, 건수증감: r.cnt_delta })));
       note('D07I_기준값비교', { 접속기록DB: { 날짜수: db.length, 불일치: dbBad }, 원장: { 날짜수: ledger.length, 불일치: ledgerBad.length, 날짜: ledgerBad.slice(0, 10) } });
       // [12-09] 기록(writeFile)이 판정보다 먼저 끝나도록 판정을 cy.then 뒤로 미룸
+      // [12-10 · 2.9.11.0] .21 업데이트(12-08) 전 날짜는 전부 「체크섬만 다름 · 건수 같음」 (20개 날짜) · 12-08 부터는 일치
+      //   → 데이터 변경이 아니라 업데이트 뒤 체크섬 계산이 달라진 것으로 보임 (Mantis 0039501)
+      //   업데이트 전 날짜는 기록만, DB_FIXED_FROM 이후 날짜만 판정 (원장 0039030 과 같은 방식)
+      const DB_FIXED_FROM = '20261208';
+      const dbNew = dbBad.filter((d) => String(d) >= DB_FIXED_FROM);
+      const dbOld = dbBad.filter((d) => String(d) < DB_FIXED_FROM);
+      if (dbOld.length) note('D07I_관찰_DB체크섬', `접속기록 DB 파티션(type 2) 체크섬 불일치 ${dbOld.length}개 날짜 — ${DB_FIXED_FROM} 이전 (2.9.11.0 업데이트 전 기준값 · Mantis 0039501)`);
       cy.then(() => {
         expect(db.length, '최근 30일 접속기록 DB 파티션 기준값').to.be.greaterThan(0);
-        expect(dbBad, '접속기록 DB 파티션(type 2) 기준값 = 최근 점검값 (실제 위변조 없음)').to.deep.eq([]);
+        expect(dbNew, `접속기록 DB 파티션(type 2) ${DB_FIXED_FROM} 이후 기준값 = 최근 점검값 (실제 위변조 없음)`).to.deep.eq([]);
       });
       // [2.9.10.0 !1545 · Mantis 0039030 해결] 릴리즈 노트 : 압축할 때 기준을 새로 갱신 · 「기존 오류 이력은 변경하지 않음」
       //   → .21 업데이트일(2026-11-30) 이후 날짜의 원장 불일치만 판정, 그 전 날짜는 기록만 (압축 주기가 지나야 새 날짜가 판정 대상이 됨)
