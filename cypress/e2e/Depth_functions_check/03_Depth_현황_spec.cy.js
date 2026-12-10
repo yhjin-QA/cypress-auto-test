@@ -450,8 +450,9 @@ dateInputs().eq(0)
     // 그룹별 클릭하는 코드 
     cy.get('input[aria-label="그룹"]').filter(':visible').closest('.v-input').find('.v-input__slot').click({ force: true });
     cy.wait(500);
-    // 그룹별중 제품기획팀 클릭하는 코드
-    cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', '제품기획팀').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
+    // [12-10 · 0039028 재발] 부서 그룹 목록은 기간 안 이력이 있는 부서만 나옴 → 인사연동 부서 재생성 뒤 옛 이력이 미등록 부서가 되어 「제품기획팀」 없음 (AI개발2팀만)
+    //   → 자동화가 매일 접속하는 사원_1(user001)의 AI개발2팀으로 변경
+    cy.get('.v-menu__content').filter(':visible').last().contains('.v-list__tile__title', 'AI개발2팀').scrollIntoView().should('be.visible').closest('.v-list__tile').click({ force: true });
     // 선택 후 메뉴 닫기
     cy.get('body').type('{esc}');
 
