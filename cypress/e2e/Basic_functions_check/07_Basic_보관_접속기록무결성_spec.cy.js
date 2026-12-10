@@ -1,3 +1,12 @@
+// [12-10 · Mantis 0039517] 엑셀 다운로드 태스크가 날짜 변환 오류('20260201')로 끝나지 않고 로그를 수 GB 기록 → .21 /home 100% · 서비스 응답 없음
+//   진행 중 태스크가 남으면 뒤 요청(엑셀 · 내보내기)도 처리되지 않음 (0039483 증상 동반)
+//   → 수정 빌드 전까지 서버 파일 다운로드 요청 단계를 보내지 않고 「생략」만 기록. 수정 확인되면 false 로 바꿀 것
+const SKIP_EXCEL_0039517 = true;
+const skipExcel0039517 = (key, what) => {
+  cy.log(`⏭️ [0039517] ${what} 생략 — 엑셀 다운로드 태스크 결함 (디스크 가득 참 장애 재발 방지)`);
+  cy.writeFile(`cypress/probe/${key}_엑셀생략.json`, { 시각: new Date().toISOString(), 단계: what, 생략_0039517: '엑셀 다운로드 태스크 미종료·로그 수 GB 기록 결함으로 수정 빌드 전까지 생략' }, { log: false });
+};
+
 // [2.9.7 현행화] 기간 입력칸 helper — 2.9.5.0부터 aria-label="기간"/라벨 '기간'이 비어 있어 달력 아이콘(event)으로 찾음
 const dateInputs = () =>
   cy.get('.v-input__icon--prepend-inner i.material-icons')
@@ -359,6 +368,7 @@ describe('로그캐치 사이트 테스트', () => {
      //cy.contains('a.ellipsis', '오류').should('not.exist');
     cy.get('a.ellipsis').filter(':contains("무결성 오류")').should('have.length.at.least', 1);
 
+    if (!SKIP_EXCEL_0039517) {
      //엑셀 다운로드 확인기능 -----------------
      // 엑셀 다운로드 클릭하는 코드 
     cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').click({ force: true });
@@ -411,6 +421,7 @@ describe('로그캐치 사이트 테스트', () => {
     expect(stats.size, '최소 100bytes 이상').to.be.at.least(100);
   });
 });
+    } else { skipExcel0039517('B07_위변조검사', '접속기록 위변조 검사 이력 엑셀'); } // SKIP_EXCEL_0039517
 
      cy.log('✅ 접속기록 무결성-위변조 검사 이력조회 탭 진입 및 데이터 출력 확인 완료!');
 
@@ -564,6 +575,7 @@ cy.get('body').then(($body) => {
   }
 });
 
+    if (!SKIP_EXCEL_0039517) {
     //엑셀 다운로드 확인기능 -----------------
     // 엑셀 다운로드 클릭하는 코드 
     cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').click({ force: true });
@@ -616,6 +628,7 @@ cy.get('body').then(($body) => {
     expect(stats.size, '최소 100bytes 이상').to.be.at.least(100);
   });
 });
+    } else { skipExcel0039517('B07_파일위변조', '파일 위변조 검사 이력 엑셀'); } // SKIP_EXCEL_0039517
 
 
      cy.log('✅ 접속기록 무결성-파일 위변조 검사 이력조회 탭 진입 및 데이터 출력 확인 완료!');

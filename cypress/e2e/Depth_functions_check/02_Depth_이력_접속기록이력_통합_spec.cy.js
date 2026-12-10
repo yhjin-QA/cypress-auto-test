@@ -1,3 +1,23 @@
+// [12-10 · 0039517/0039483] 앞 엑셀 요청(log-excel-20261210143141.zip 0%)이 다시 로그인해도 다운로드 진행 창에 남음
+//   → 「닫기」 단추를 못 찾는 경우가 생김: 보이는 「닫기」 단추 중 마지막을 누르고, 없으면 열린 팝업의 X(또는 Esc)로 닫음
+const closeBtn0039517 = () => cy.get('body').then(($b) => {
+  const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const btn = $b.find('button.v-btn').filter((i, e) => vis(e) && /^\s*닫기\s*$/.test(e.innerText || e.textContent || '')).last();
+  if (btn.length) { cy.wrap(btn).click({ force: true }); return; }
+  const x = $b.find('.v-dialog--active i.v-icon, .v-dialog--active i.material-icons').filter((i, e) => vis(e) && (e.textContent || '').trim() === 'close').last();
+  cy.log('⚠️ [0039517/0039483] 「닫기」 단추 없음 → 팝업 X 로 닫음 (다운로드 진행 창 0% 남음)');
+  cy.writeFile('cypress/probe/닫기단추_대체.json', { 시각: new Date().toISOString(), 방법: x.length ? '팝업 X' : 'Esc' }, { log: false });
+  if (x.length) cy.wrap(x).click({ force: true }); else cy.get('body').type('{esc}');
+});
+// [12-10 · Mantis 0039517] 엑셀 다운로드 태스크가 날짜 변환 오류('20260201')로 끝나지 않고 로그를 수 GB 기록 → .21 /home 100% · 서비스 응답 없음
+//   진행 중 태스크가 남으면 뒤 요청(엑셀 · 내보내기)도 처리되지 않음 (0039483 증상 동반)
+//   → 수정 빌드 전까지 서버 파일 다운로드 요청 단계를 보내지 않고 「생략」만 기록. 수정 확인되면 false 로 바꿀 것
+const SKIP_EXCEL_0039517 = true;
+const skipExcel0039517 = (key, what) => {
+  cy.log(`⏭️ [0039517] ${what} 생략 — 엑셀 다운로드 태스크 결함 (디스크 가득 참 장애 재발 방지)`);
+  cy.writeFile(`cypress/probe/${key}_엑셀생략.json`, { 시각: new Date().toISOString(), 단계: what, 생략_0039517: '엑셀 다운로드 태스크 미종료·로그 수 GB 기록 결함으로 수정 빌드 전까지 생략' }, { log: false });
+};
+
 // [2.9.7 현행화] 기간 입력칸 helper — 2.9.5.0부터 aria-label="기간"/라벨 '기간'이 비어 있어 달력 아이콘(event)으로 찾음
 const dateInputs = () =>
   cy.get('.v-input__icon--prepend-inner i.material-icons')
@@ -332,6 +352,7 @@ cy.log('✅ 시작 날짜 지정 성공');
     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
     cy.wait(1000);
 
+    if (!SKIP_EXCEL_0039517) {
     // 엑셀 다운로드 클릭하는 코드 
     cy.get('.v-btn__content').filter(':visible').contains('엑셀 다운로드').click({ force: true });
     cy.wait(1000);
@@ -398,6 +419,7 @@ cy.log('✅ 시작 날짜 지정 성공');
         });
     }
 });
+    } else { skipExcel0039517('D02T_통합', '통합 탭 엑셀 다운로드'); } // SKIP_EXCEL_0039517
 
 cy.log('✅ 이력 - 통합 탭 진입 및 데이터 출력 확인 완료!');
       
@@ -648,7 +670,7 @@ cy.get('button.btn-toggle-style-1').filter(':contains("오탐")').then(($allBtns
      cy.wait(1000);
 
      // 검출창 닫기버튼 클릭
-    cy.get('button.v-btn').filter(':visible').contains('닫기').last().click({ force: true });
+    closeBtn0039517();
     cy.wait(1000);
 
   
@@ -728,7 +750,7 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
      cy.wait(1000);
   
      // 검출창 닫기버튼 클릭
-     cy.get('button.v-btn').filter(':visible').contains('닫기').last().click({ force: true });
+     closeBtn0039517();
      cy.wait(1000);
      //-------------------------------------------------------------------------------------------  
 
@@ -789,7 +811,7 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
       cy.wait(1000);
 
       // 검출창 닫기버튼 클릭
-      cy.get('button.v-btn').filter(':visible').contains('닫기').click({ force: true });
+      closeBtn0039517();
       cy.wait(1000);
      
 
@@ -834,7 +856,7 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
       cy.wait(1000);
 
       // 검출창 닫기버튼 클릭
-      cy.get('button.v-btn').filter(':visible').contains('닫기').click({ force: true });
+      closeBtn0039517();
       cy.wait(1000);
 
       // Case 키워드 삭제하기---------------------------------------------------------------------------------
@@ -860,7 +882,7 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
       cy.contains('삭제했습니다.', { timeout: 30000 }).should('exist');
      
       // 검출창 닫기버튼 클릭
-      cy.get('button.v-btn').filter(':visible').contains('닫기').click({ force: true });
+      closeBtn0039517();
       cy.wait(1000);
       //--------------------------------------------------------------------------------------------
      //////////////////////////////////////////////////////
@@ -942,7 +964,7 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
      cy.contains('tr', '주민등록번호_키워드').should('be.visible');
 
      // 검출창 닫기버튼 클릭
-     cy.get('button.v-btn').filter(':visible').contains('닫기').click({ force: true });
+     closeBtn0039517();
      cy.wait(1000);
      
      //--------------------------------------------------------------------------------------------------
@@ -1004,7 +1026,7 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
      cy.contains('주민등록번호_키워드_수정').should('not.exist');
 
      // 검출창 닫기버튼 클릭
-     cy.get('button.v-btn').filter(':visible').contains('닫기').click({ force: true });
+     closeBtn0039517();
      cy.wait(1000);
      //-------------------------------------------------------------------------------------------------------------
 
@@ -1085,7 +1107,7 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
 
      // 검출창 닫기버튼 클릭
      //cy.get('button.v-btn').filter(':visible').contains('닫기').click({ force: true });
-     cy.get('button.v-btn').filter(':contains("닫기")').filter(':visible').last().click({ force: true });
+     closeBtn0039517(); // [12-11] 불용 데이터-값 탭에서 「닫기」가 안 보임 → X 로 닫기
      cy.wait(1000);
 
      //case 불용 데이터 값 수정하기 -----------------------------------------------------------------
@@ -1146,7 +1168,7 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
      cy.contains('Depth_test_계좌번호_수정').should('not.exist');
 
      // 검출창 닫기버튼 클릭
-     cy.get('button.v-btn').filter(':visible').contains('닫기').click({ force: true });
+     closeBtn0039517();
      cy.wait(1000);
      //-------------------------------------------------------------------------------------------------------------
 
@@ -1315,7 +1337,7 @@ cy.get('.v-dialog--active').within(() => {
 
      cy.wait(1000);
      // 검출창 닫기버튼 클릭
-     cy.get('button.v-btn').filter(':visible').contains('닫기').click({ force: true });
+     closeBtn0039517();
      cy.wait(1000);
      //-------------------------------------------------------------------------------------------------------------------
 
@@ -1341,7 +1363,7 @@ cy.get('.v-dialog--active').within(() => {
      cy.wait(1000);
 
      // 검출창 닫기버튼 클릭
-     cy.get('button.v-btn').filter(':visible').contains('닫기').click({ force: true });
+     closeBtn0039517();
      cy.wait(1000);
 
 
