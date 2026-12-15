@@ -398,7 +398,8 @@ jobs:
           cmd /c "chcp 65001 & npx cypress run --config-file cypress.config.js --env TARGET_HOST=10.10.54.71 --spec `"$($spec.FullName)`" --browser chrome 2>&1" | Out-File -FilePath cypress_adminpw.log -Encoding UTF8
           $code = $LASTEXITCODE
           Get-Content cypress_adminpw.log
-          if (Test-Path "cypress/probe/UI_관리자암호설정.json") { Write-Host "📝 관리자 암호 설정 기록:"; Get-Content "cypress/probe/UI_관리자암호설정.json" }
+          if (Test-Path "cypress/probe/UI00_로그인확인.json") { Write-Host "🔎 암호 설정 화면 여부 · 로그인 결과:"; Get-Content "cypress/probe/UI00_로그인확인.json" -Encoding UTF8 }
+          if (Test-Path "cypress/probe/UI_관리자암호설정.json") { Write-Host "📝 관리자 암호 설정 기록:"; Get-Content "cypress/probe/UI_관리자암호설정.json" -Encoding UTF8 } else { Write-Host "ℹ️ 관리자 암호 설정 화면 없음 (설정 기록 파일 없음)" }
           exit $code
 
       - name: Remove cypress.env.json

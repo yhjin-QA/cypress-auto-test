@@ -216,5 +216,9 @@ Cypress.Commands.add('adminPwSetup', (pw) => {
       if (!loginReady) { cy.reload(); cy.wait(3000); }
     });
     cy.get('input[aria-label="패스워드"]', { timeout: 15000 }).should('be.visible');
+    // [12-15] 저장 후 같은 자리에 빈 로그인 화면이 나옴 (윤호 수동 확인 : 아이디 · 비밀번호 다시 입력)
+    //   → 혹시 남은 값이 있어도 스펙의 로그인 코드가 그대로 입력할 수 있게 두 칸을 비워 둠 (빈 칸이면 영향 없음)
+    cy.get('input[aria-label="사용자 계정"]').filter(':visible').first().clear({ force: true });
+    cy.get('input[aria-label="패스워드"]').filter(':visible').first().clear({ force: true });
   });
 });
