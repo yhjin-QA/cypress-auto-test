@@ -213,6 +213,8 @@ Cypress.Commands.add('adminPwSetup', (pw) => {
       const loginReady = $c.find('input[aria-label="패스워드"]').filter((i, e) => vis(e)).length > 0 && !R.저장후_암호설정화면남음;
       R.이어서로그인 = loginReady ? '저장 후 바로 보인 로그인 화면' : '새로 고침 후 로그인 화면';
       cy.writeFile('cypress/probe/UI_관리자암호설정.json', R, { log: false });
+      // [12-15] GitHub 러너(PowerShell 5.1)는 한글 파일명을 못 찾으므로 영문 이름 · 영문 키로도 남김
+      cy.writeFile('cypress/probe/UI_admin_pw_setup.json', { time: R.시각, setupScreen: true, saved: true, stillOnSetup: !!R.저장후_암호설정화면남음, continuedOnSameScreen: loginReady, notice: R.저장후_안내 || '' }, { log: false });
       if (!loginReady) { cy.reload(); cy.wait(3000); }
     });
     cy.get('input[aria-label="패스워드"]', { timeout: 15000 }).should('be.visible');

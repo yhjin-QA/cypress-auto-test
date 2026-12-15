@@ -34,6 +34,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.url({ timeout: 20000 }).should('not.include', '/login');
     cy.then(() => {
       cy.writeFile('cypress/probe/UI00_로그인확인.json', { 시각: new Date().toISOString(), 서버: HOST, 암호설정화면: setupShown, 로그인: '성공' }, { log: false });
+      cy.writeFile('cypress/probe/UI00_login_check.json', { time: new Date().toISOString(), host: HOST, setupScreen: setupShown, login: 'ok' }, { log: false });
       cy.log(setupShown ? '✅ 관리자 암호 설정 후 admin 로그인 성공' : '✅ 암호 설정 화면 없음 — admin 로그인 성공');
     });
   });
