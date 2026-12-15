@@ -357,10 +357,59 @@ jobs:
 
 
   # ====================================================
+  # [Job 1-2] [12-15 · 2.9.12.0] 신규 설치 「관리자 암호 설정」 화면을 병렬 실행 전에 한 번만 처리
+  #   00_Dev_관리자암호설정 스펙 하나만 단독 실행 → 화면이 없으면 로그인만 확인하고 끝
+  #   실패해도 cypress-run 은 진행 (각 스펙의 cy.adminPwSetup 이 보조로 처리)
+  # ====================================================
+  admin-pw-setup:
+    needs: deploy-qa
+    if: needs.deploy-qa.outputs.skip_all != 'true'
+    runs-on: [self-hosted, PC-Auto]
+    continue-on-error: true
+    env:
+      CYPRESS_BASE_URL: "https://10.10.54.71:18443/logcatch"
+      NODE_TLS_REJECT_UNAUTHORIZED: 0
+      NO_COLOR: 1
+    defaults:
+      run:
+        shell: powershell -ExecutionPolicy Bypass -Command "{0}"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: "Create cypress.env.json (secret CYPRESS_ENV_JSON)"
+        env:
+          CYPRESS_ENV_JSON: ${{ secrets.CYPRESS_ENV_JSON }}
+        run: |
+          try { $null = $env:CYPRESS_ENV_JSON | ConvertFrom-Json } catch { Write-Host "::error::Secret CYPRESS_ENV_JSON is not valid JSON"; exit 1 }
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'cypress.env.json'), $env:CYPRESS_ENV_JSON, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host "cypress.env.json created"
+
+      - name: Cypress Run (00 관리자 암호 설정 단독)
+        run: |
+          $ErrorActionPreference = "Continue"
+          $OutputEncoding = [System.Text.Encoding]::UTF8
+          [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+          npm ci
+          npx cypress install
+          $spec = Get-ChildItem -Path "cypress/e2e/UI_Module_GitLab_Check" -Filter "00_Dev_*.cy.js" | Select-Object -First 1
+          if (-not $spec) { Write-Host "⚠️ [SKIP] 00_Dev 관리자 암호 설정 스펙 없음"; exit 0 }
+          Write-Host "🔑 단독 실행: $($spec.FullName)"
+          cmd /c "chcp 65001 & npx cypress run --config-file cypress.config.js --env TARGET_HOST=10.10.54.71 --spec `"$($spec.FullName)`" --browser chrome 2>&1" | Out-File -FilePath cypress_adminpw.log -Encoding UTF8
+          $code = $LASTEXITCODE
+          Get-Content cypress_adminpw.log
+          if (Test-Path "cypress/probe/UI_관리자암호설정.json") { Write-Host "📝 관리자 암호 설정 기록:"; Get-Content "cypress/probe/UI_관리자암호설정.json" }
+          exit $code
+
+      - name: Remove cypress.env.json
+        if: always()
+        run: Remove-Item -Path "cypress.env.json" -Force -ErrorAction SilentlyContinue
+
+  # ====================================================
   # [Job 2] 테스트 실행 (Runner 5개 병렬 구동)
   # ====================================================
   cypress-run:
-    needs: deploy-qa # 👇 [핵심] deploy-qa 작업이 완전히 끝난 후에만 실행되도록 설정
+    needs: [deploy-qa, admin-pw-setup] # 👇 [핵심] deploy-qa · 관리자 암호 설정(단독)이 끝난 후에만 실행 (12-15 admin-pw-setup 추가)
     # 👇 새 버전이 아닐 경우 이 Job 실행 안 함
     if: needs.deploy-qa.outputs.skip_all != 'true'
     runs-on: [self-hosted, PC-Auto]

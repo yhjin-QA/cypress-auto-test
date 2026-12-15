@@ -245,7 +245,14 @@ cy.get('#customDashboard .eslee-widget-card').filter(':visible').each(($card) =>
   } else if (isKpi) {
     cy.log(`🔔 [${name}] KPI`);
   } else {
-    throw new Error(`[${name}] 위젯 본문이 비어 있음 (미생성 안내 / 차트 / KPI 모두 아님)`);
+    // [12-15 · 2.9.12.0 .71 신규 설치] 데이터 없음 안내만 있는 위젯은 허용, 그 밖에는 본문 글자를 기록하고 실패
+    const body = $card.text().replace(/\s+/g, ' ').replace(name, '').trim();
+    if (/조회\s*결과가\s*존재하지\s*않습니다|데이터가\s*없습니다|No data/i.test(body)) {
+      cy.log(`ℹ️ [${name}] 데이터 없음 안내 — 신규 설치 상태`);
+    } else {
+      cy.writeFile(`cypress/probe/UI15_위젯빈본문.json`, { 시각: new Date().toISOString(), 위젯: name, 본문: body.slice(0, 300), html: $card.html().slice(0, 1500) }, { log: false });
+      throw new Error(`[${name}] 위젯 본문이 비어 있음 (미생성 안내 / 차트 / KPI / 데이터 없음 안내 모두 아님) — 본문: 「${body.slice(0, 80)}」`);
+    }
   }
 });
 

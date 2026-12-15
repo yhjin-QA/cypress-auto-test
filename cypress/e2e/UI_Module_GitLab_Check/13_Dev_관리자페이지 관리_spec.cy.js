@@ -681,11 +681,17 @@ cy.get('body').then(($body) => {
     }
 
     // 실행 시각 - yyyy-MM-dd HH:mm
-    expect($row.find('.policy-date-cell').text().trim(), `${tag} 실행 시각`)
-      .to.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
-
-    // 적재 건수 - 천 단위 콤마 숫자
-    expect($row.find('.policy-rows-cell').text().trim(), `${tag} 적재 건수`).to.match(/^\d{1,3}(,\d{3})*$/);
+    // [12-15 · 2.9.12.0 .71 신규 설치] 아직 한 번도 실행되지 않은 정책은 실행 시각 · 적재 건수가 「-」 → 신규 설치 상태로 허용
+    const execTime = $row.find('.policy-date-cell').text().trim();
+    const rowsTxt = $row.find('.policy-rows-cell').text().trim();
+    if (execTime === '-') {
+      cy.log(`ℹ️ ${tag} 아직 실행 전 (실행 시각 「-」, 적재 건수 「${rowsTxt}」) — 신규 설치 상태`);
+      expect(rowsTxt, `${tag} 실행 전 적재 건수`).to.match(/^(-|0|\d{1,3}(,\d{3})*)$/);
+    } else {
+      expect(execTime, `${tag} 실행 시각`).to.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+      // 적재 건수 - 천 단위 콤마 숫자
+      expect(rowsTxt, `${tag} 적재 건수`).to.match(/^\d{1,3}(,\d{3})*$/);
+    }
 
     // 액션 버튼 4종 (title 순서까지 확인)
     const titles = [...$row.find('.policy-action-cell button')].map((b) => b.getAttribute('title'));
