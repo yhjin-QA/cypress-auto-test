@@ -12,7 +12,7 @@ const closeBtn0039517 = () => cy.get('body').then(($b) => {
 // [12-10 · Mantis 0039517] 엑셀 다운로드 태스크가 날짜 변환 오류('20260201')로 끝나지 않고 로그를 수 GB 기록 → .21 /home 100% · 서비스 응답 없음
 //   진행 중 태스크가 남으면 뒤 요청(엑셀 · 내보내기)도 처리되지 않음 (0039483 증상 동반)
 //   → 수정 빌드 전까지 서버 파일 다운로드 요청 단계를 보내지 않고 「생략」만 기록. 수정 확인되면 false 로 바꿀 것
-const SKIP_EXCEL_0039517 = true;
+const SKIP_EXCEL_0039517 = false; // [12-15] 2.9.12.0 확인 위해 원복 (다시 문제 생기면 true)
 const skipExcel0039517 = (key, what) => {
   cy.log(`⏭️ [0039517] ${what} 생략 — 엑셀 다운로드 태스크 결함 (디스크 가득 참 장애 재발 방지)`);
   cy.writeFile(`cypress/probe/${key}_엑셀생략.json`, { 시각: new Date().toISOString(), 단계: what, 생략_0039517: '엑셀 다운로드 태스크 미종료·로그 수 GB 기록 결함으로 수정 빌드 전까지 생략' }, { log: false });

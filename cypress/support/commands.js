@@ -178,3 +178,43 @@ Cypress.Commands.add('verifyRowIfExists', (keyword, verifyFn) => {
     cy.wrap($row.first()).within(verifyFn);
   });
 });
+// ==========================================================
+// [12-15 · 2.9.12.0] 설치 직후 첫 접속 시 「관리자 암호 설정」 화면 (admin 고정 · 신규 패스워드 / 확인 · 저장)
+//   → 이 화면이 보이면 자동화 계정 암호로 설정한 뒤 로그인 화면을 다시 엶. 화면이 없으면 아무것도 안 함
+//   암호 규칙 : 9~16자 · 첫 글자 문자 · 소문자 · 숫자 · 특수문자 모두 포함
+//   병렬 실행에서 다른 스펙이 먼저 설정했으면 저장이 실패해도 그냥 다시 로그인 화면으로 감
+//   기록 : cypress/probe/UI_관리자암호설정.json (암호는 남기지 않음)
+// ==========================================================
+Cypress.Commands.add('adminPwSetup', (pw) => {
+  const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+  cy.get('body', { timeout: 20000, log: false }).then(($b) => {
+    if (!/관리자\s*암호\s*설정/.test($b.text())) { cy.log('✅ 관리자 암호 설정 화면 없음 → 기존 로그인 진행'); return; }
+    cy.log('🔑 [2.9.12.0] 「관리자 암호 설정」 화면 → 자동화 계정 암호로 설정');
+    const R = { 시각: new Date().toISOString(), 화면: tx($b.find('.v-card, form').filter((i, e) => vis(e) && /관리자\s*암호\s*설정/.test(tx(e)))[0]).slice(0, 300) };
+    let ins = $b.find('input[aria-label="신규 패스워드"], input[aria-label="신규 패스워드 확인"]').filter((i, e) => vis(e));
+    if (ins.length < 2) ins = $b.find('input[type="password"]').filter((i, e) => vis(e));
+    R.입력칸 = ins.length;
+    if (ins.length < 2) {
+      R.결과 = '신규 패스워드 입력칸을 못 찾음';
+      cy.writeFile('cypress/probe/UI_관리자암호설정.json', R, { log: false });
+      throw new Error('[2.9.12.0] 관리자 암호 설정 화면에서 신규 패스워드 입력칸 2개를 찾지 못함');
+    }
+    cy.wrap(ins.eq(0)).clear({ force: true }).type(pw, { force: true, log: false });
+    cy.wrap(ins.eq(1)).clear({ force: true }).type(pw, { force: true, log: false });
+    cy.contains('button', /^\s*저장\s*$/).click({ force: true });
+    cy.wait(3000);
+    cy.get('body', { log: false }).then(($c) => {
+      R.저장후_안내 = tx($c.find('.v-snack__content, .v-alert, .v-dialog--active').filter((i, e) => vis(e))[0]).slice(0, 200);
+      R.저장후_암호설정화면남음 = /관리자\s*암호\s*설정/.test($c.text());
+      R.결과 = '저장 시도';
+      // [12-15] 저장하면 바로 로그인 화면이 나옴 → 새로 고치지 않고 그 화면에서 이어서 로그인
+      //   로그인 입력칸이 안 보이거나 암호 설정 화면이 남아 있을 때만 새로 고침
+      const loginReady = $c.find('input[aria-label="패스워드"]').filter((i, e) => vis(e)).length > 0 && !R.저장후_암호설정화면남음;
+      R.이어서로그인 = loginReady ? '저장 후 바로 보인 로그인 화면' : '새로 고침 후 로그인 화면';
+      cy.writeFile('cypress/probe/UI_관리자암호설정.json', R, { log: false });
+      if (!loginReady) { cy.reload(); cy.wait(3000); }
+    });
+    cy.get('input[aria-label="패스워드"]', { timeout: 15000 }).should('be.visible');
+  });
+});

@@ -1,3 +1,11 @@
+// [12-11 · Mantis 0039517] 운영 이력 엑셀(work-history, fileDownloadGroup 31)도 같은 엑셀 다운로드 태스크(23104)에서 '20260201' 변환 오류 → 4G 로그
+//   → 수정 빌드 전까지 엑셀 요청 · 내부 파일 다운로드 판정을 생략하고 기록만. 수정 확인되면 false 로 바꿀 것
+const SKIP_EXCEL_0039517 = false; // [12-15] 2.9.12.0 확인 위해 원복 (다시 문제 생기면 true)
+const skipExcel0039517 = (key, what) => {
+  cy.log(`⏭️ [0039517] ${what} 생략 — 엑셀 다운로드 태스크 결함 (디스크 가득 참 장애 재발 방지)`);
+  cy.writeFile(`cypress/probe/${key}_엑셀생략.json`, { 시각: new Date().toISOString(), 단계: what, 생략_0039517: '엑셀 다운로드 태스크 미종료·로그 수 GB 기록 결함으로 수정 빌드 전까지 생략' }, { log: false });
+};
+
 // [2.9.7 현행화] 기간 입력칸 helper — 2.9.5.0부터 aria-label="기간"/라벨 '기간'이 비어 있어 달력 아이콘(event)으로 찾음
 const dateInputs = () =>
   cy.get('.v-input__icon--prepend-inner i.material-icons')
@@ -266,6 +274,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         R.화면_전체 = Number((tx($b.find('.list-pager-info').filter((i, e) => vis(e))[0]).match(/\/\s*(\d+)/) || [])[1] || 0);
         n1579();
       });
+      if (!SKIP_EXCEL_0039517) {
       // 3) 엑셀 다운로드 요청 — 바로 내려오지 않고 「내부 파일 다운로드」에서 만들어짐 (12-07 확인 : 확인 창 「내부 파일 다운로드에서 생성한 파일을 확인 및 다운로드가 가능합니다.」)
       //    → 여기서는 요청만, 파일 받기 · 판정은 스펙 끝(내부 파일 다운로드 화면)에서
       cy.get('.v-btn__content').filter(':visible').filter((i, e) => /엑셀\s*다운로드/.test(tx(e))).first().click({ force: true });
@@ -281,6 +290,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         }
       });
       cy.wait(1500);
+      } else { skipExcel0039517('D14OL_엑셀요청', '운영 이력 엑셀 다운로드 요청'); } // SKIP_EXCEL_0039517
       cy.wrap(R, { log: false }).as('R1579');
     }
 
@@ -511,6 +521,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     // ===================================================
     // [!1579 · 38736 · 38737] 운영 이력 엑셀 — 관리 > 내부 파일 다운로드에서 방금 만든 파일을 받아 읽음
     // ===================================================
+    if (!SKIP_EXCEL_0039517) {
     cy.get('@R1579').then((R) => {
       const XLSX = require('xlsx');
       const n1579 = () => cy.writeFile('cypress/probe/D14OL_1579.json', R, { log: false });
@@ -605,6 +616,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         else cy.log(`ℹ️ [38737] 화면 첫 쪽에 시스템 기록 없음 — 기록만 (엑셀 시스템 기록 ${R.엑셀_시스템행})`);
       });
     });
+    } else { skipExcel0039517('D14OL_1579', '운영 이력 엑셀(내부 파일 다운로드) 받기·판정'); } // SKIP_EXCEL_0039517
 
     cy.log('🎉 설정 - 관리자 - [운영 이력] 테스트 시나리오 성공적으로 완료!');
     cy.get('body').type('{esc}');

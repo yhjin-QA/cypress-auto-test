@@ -524,6 +524,7 @@ describe('로그캐치 사이트 테스트', () => {
     cy.log(`🖥 대상 서버: ${HOST}`);
     cy.visit(`https://${HOST}:18443/logcatch/login`);
     cy.wait(4000); // 로딩 대기
+    cy.adminPwSetup('Manager1!'); // [12-15 · 2.9.12.0] 설치 직후 첫 접속 「관리자 암호 설정」 화면이면 먼저 설정
 
     // 흰 화면이면 새로고침
     cy.get('body').then(($body) => {
