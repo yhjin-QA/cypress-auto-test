@@ -247,11 +247,15 @@ cy.get('#customDashboard .eslee-widget-card').filter(':visible').each(($card) =>
   } else {
     // [12-15 · 2.9.12.0 .71 신규 설치] 데이터 없음 안내만 있는 위젯은 허용, 그 밖에는 본문 글자를 기록하고 실패
     const body = $card.text().replace(/\s+/g, ' ').replace(name, '').trim();
-    if (/조회\s*결과가\s*존재하지\s*않습니다|데이터가\s*없습니다|No data/i.test(body)) {
+    // [12-15] IP주소별 TOP 10 은 데이터가 없으면 큰 글씨 「검색 결과 없음」(그림 · canvas 로 그려 DOM 글자에는 안 잡힘, 본문 글자는 「INDEX : 10 BIND : X」)
+    const hasCanvas = $card.find('canvas, svg').filter((i, e) => (e.offsetWidth || e.getBoundingClientRect().width) > 0).length > 0;
+    if (/조회\s*결과가\s*존재하지\s*않습니다|검색\s*결과\s*없음|데이터가\s*없습니다|No data/i.test(body)) {
       cy.log(`ℹ️ [${name}] 데이터 없음 안내 — 신규 설치 상태`);
+    } else if (hasCanvas) {
+      cy.log(`ℹ️ [${name}] 그림(canvas/svg)으로 그린 위젯 — 데이터 없으면 「검색 결과 없음」 그림 표시`);
     } else {
-      cy.writeFile(`cypress/probe/UI15_위젯빈본문.json`, { 시각: new Date().toISOString(), 위젯: name, 본문: body.slice(0, 300), html: $card.html().slice(0, 1500) }, { log: false });
-      throw new Error(`[${name}] 위젯 본문이 비어 있음 (미생성 안내 / 차트 / KPI / 데이터 없음 안내 모두 아님) — 본문: 「${body.slice(0, 80)}」`);
+      cy.writeFile(`cypress/probe/UI15_위젯빈본문.json`, { 시각: new Date().toISOString(), 위젯: name, 본문: body.slice(0, 300), html: $card.html().slice(0, 3000) }, { log: false })
+        .then(() => { throw new Error(`[${name}] 위젯 본문이 비어 있음 (미생성 안내 / 차트 / KPI / 데이터 없음 안내 모두 아님) — 본문: 「${body.slice(0, 80)}」`); });
     }
   }
 });
