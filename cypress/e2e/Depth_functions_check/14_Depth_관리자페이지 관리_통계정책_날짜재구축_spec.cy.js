@@ -103,14 +103,41 @@ describe('14_Depth_관리자페이지 관리_통계정책_날짜재구축', () =
       cy.wait(800);
       cy.get('.policy-table tbody tr').filter((i, e) => vis(e) && tx(e.querySelector('.policy-id-cell')) === R.대상.id).first()
         .find('td').eq(0).find('input').first().then(($i) => { R.대상체크 = $i.attr('aria-checked') || String($i.prop('checked')); note(); });
+      // [12-16 · 2.9.12.0 Mantis 0039435 해결] 선택하면 일괄 작업 줄이 화면 아래에 떠서 보임 (목록 맨 아래가 아님)
+      //   「1건 선택 · 선택 해제 · 즉시 실행 · 활성화 · 비활성화 · 삭제」 가 지금 보이는 화면 안에 있어야 함 (단추는 누르지 않음, 선택 해제만 아래에서 누름)
+      const bulkBar = ($b) => {
+        const un = $b.find('button, .v-btn').filter((i, e) => vis(e) && tx(e) === '선택 해제')[0];
+        if (!un) return null;
+        let p = un.parentElement;
+        while (p && !(/즉시 실행/.test(tx(p)) && /삭제/.test(tx(p)))) p = p.parentElement;
+        return p;
+      };
+      cy.get('body').should(($b) => { expect(bulkBar($b), '[0039435] 일괄 작업 줄 (선택 해제 단추)').to.exist; }).then(($b) => {
+        const bar = bulkBar($b); const rc = bar.getBoundingClientRect();
+        R.일괄작업줄 = { 글자: tx(bar).slice(0, 120), top: Math.round(rc.top), bottom: Math.round(rc.bottom), 창높이: window.innerHeight, position: getComputedStyle(bar).position };
+        note();
+        expect(tx(bar), '[0039435] 선택 건수').to.match(/1\s*건\s*선택/);
+        ['선택 해제', '즉시 실행', '활성화', '비활성화', '삭제'].forEach((l) => expect(tx(bar), `[0039435] 일괄 작업 줄 「${l}」`).to.include(l));
+        const winH = bar.ownerDocument.defaultView.innerHeight;
+        R.일괄작업줄.창높이 = winH; note();
+        expect(rc.top >= 0 && rc.bottom <= winH + 1, `[0039435] 일괄 작업 줄이 지금 화면 안에 보임 (top ${Math.round(rc.top)} · bottom ${Math.round(rc.bottom)} · 창 ${winH})`).to.eq(true);
+      });
       cy.contains('button.action-btn', '날짜 재구축').click({ force: true });
       cy.wait(1500);
       dialogInfo('창_1개선택');
       closeDialog();
-      // 체크 풀기
+      // 체크 풀기 — [12-16 · 0039435] 일괄 작업 줄의 「선택 해제」 로 풀고, 줄이 사라지고 체크가 풀렸는지 확인
+      cy.get('button, .v-btn').filter((i, e) => vis(e) && tx(e) === '선택 해제').first().click({ force: true });
+      cy.wait(800);
+      cy.get('body').should(($b) => {
+        expect($b.find('button, .v-btn').filter((i, e) => vis(e) && tx(e) === '선택 해제').length, '[0039435] 선택 해제 뒤 일괄 작업 줄 사라짐').to.eq(0);
+      });
       cy.get('.policy-table tbody tr').filter((i, e) => vis(e) && tx(e.querySelector('.policy-id-cell')) === R.대상.id).first()
-        .find('td').eq(0).find('input[role="checkbox"], input[type="checkbox"]').first().click({ force: true });
-      cy.wait(500);
+        .find('td').eq(0).find('input').first().then(($i) => {
+          const on = $i.attr('aria-checked') || String($i.prop('checked'));
+          R.선택해제뒤체크 = on; note();
+          expect(on, '[0039435] 선택 해제 뒤 대상 체크 풀림').to.not.eq('true');
+        });
 
       // 3) 대상 정책 실행 이력 창
       cy.get('.policy-table tbody tr').filter((i, e) => vis(e) && tx(e.querySelector('.policy-id-cell')) === R.대상.id).first()

@@ -133,8 +133,15 @@ describe('14_1_Basic_관리자_PROXY_통계정책_라이선스', () => {
       // 등록 → 창 구조 기록 → 취소로 닫기 (저장 안 함)
       tab('Proxy 관리');
       cy.get('body').then(($b) => {
-        const $add = $b.find('button, .v-btn').filter((i, e) => shown(e) && t(e) === '등록').last();
-        if (!$add.length) { note('B14P_PROXY_추가', '「등록」 버튼 못 찾음'); return; }
+        // [12-16 · 2.9.13.0 !2010 · Mantis 36935] 목록 위 「등록」 글자 단추 → 표 오른쪽 위 원형 [+] (다른 목록과 같은 모양) — 둘 다 찾음
+        let $add = $b.find('button, .v-btn').filter((i, e) => shown(e) && t(e) === '등록').last();
+        let kind = '등록 글자';
+        if (!$add.length) {
+          $add = $b.find('button.v-btn--floating, .v-btn.v-btn--floating').filter((i, e) => shown(e) && !e.closest('.v-dialog') && /^\s*add\s*$/.test(t(e))).last();
+          kind = '원형 [+]';
+        }
+        note('B14P_PROXY_추가단추', $add.length ? kind : '없음');
+        if (!$add.length) { note('B14P_PROXY_추가', '「등록」 · 원형 [+] 단추 못 찾음'); return; }
         cy.wrap($add).click({ force: true });
         cy.wait(2000);
         structure('B14P_PROXY_추가');

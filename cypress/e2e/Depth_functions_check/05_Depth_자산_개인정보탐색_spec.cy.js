@@ -34,6 +34,8 @@ const NAME = `${PREFIX}${stamp}`;
 const PLAN_LABEL = `[DBMS 개인정보 탐색기] ${NAME}`;
 // logcatch_demo 에서 패턴으로 잡혀야 할 컬럼 (customers · employees)
 const EXPECT_COLS = ['ssn', 'phone_number', 'email', 'address', 'credit_card', 'bank_account', 'mobile_phone'];
+// [12-16] Mantis 0039010 기대 결과에 적은 컬럼 (customers.ssn · phone_number · email) — 셋 다 탐지되어야 해결로 봄
+const MUST_COLS = ['ssn', 'phone_number', 'email'];
 
 const POLICY = '/logcatch/asset/database/privacyPolicyPlan';
 const SCHED = '/logcatch/operate/executePlan/scheduler';
@@ -217,7 +219,8 @@ const readLog = (planId, retry = 2) => cy.task('runSSH', logCmd(planId), { timeo
 //   1~4 단계 모두 건너뜀 (탐색 정책 · 플랜을 만들지 않음). 해결되면 describe.skip → describe 로 복원
 // [12-08 · 2.9.11.0 .21] 0039010 재현됨 — bean 오류 로그는 사라졌으나 탐색 결과 스키마·테이블·컬럼 0건 · 태스크 Success (재오픈, 윤호 확인)
 //   → 다시 skip. 2.9.12.0 에서 재확인 : 그때 describe.skip → describe 로 바꿔 실행 (결과가 생기면 통과)
-describe.skip('05_Depth_자산_개인정보탐색', () => {
+// [12-16 · 2.9.12.0] 0039010 해결 (윤호 확인) → 건너뛰기 해제, 매일 실행 (다시 건너뛰려면 describe.skip)
+describe('05_Depth_자산_개인정보탐색', () => {
   A.ignoreErrors();
   beforeEach(() => {
     record();
@@ -420,19 +423,29 @@ describe.skip('05_Depth_자산_개인정보탐색', () => {
         //   → 원인 종류로 먼저 실패시키지 않고, 로그에서 읽은 원인을 아래 판정 문구에 붙임
         const lg = r.로그 || {};
         const cause = !lg.읽음 ? '로그 확인 못 함' : lg.NPE_ScanColumnAll ? 'NPE(ScanColumnAll)' : lg.bean오류 ? `bean 생성 오류 ${lg.bean오류}건 (UnsatisfiedDependencyException)` : `ERROR ${lg.ERROR줄 || 0}줄 · 알려진 원인 아님`;
+        // [12-16] 2.9.12.0 부터 메타 수집 0건이면 로그에 「No column meta collected」 — 대부분 탐색 계정 조회 권한 부족 (.26 lc_scan 은 USAGE 뿐이었음 → GRANT SELECT ON logcatch_demo.* 로 해결)
+        const noMeta = JSON.stringify(lg.원문 || []).includes('No column meta collected');
+        const cause2 = noMeta ? `No column meta collected — 탐색 계정(lc_scan@10.10.54.21) 의 logcatch_demo 조회 권한 확인 (${cause})` : cause;
         note(`관찰_${MANTIS}`, `탐색 결과 0건 · 스키마 0 — 메타정보 수집 NPE(${(r.로그 || {}).NPE위치 || '로그 확인 못 함'}), 태스크 결과 ${JSON.stringify((r.로그 || {}).결과 || null)}`);
         // [2.9.10.0 !1564 · Mantis 0039010 해결] 기록 후 통과 → 실패 : 결과 0건 · 스키마 0 이면 0039010 재발
-        expect(zero, `MariaDB 탐색 결과 0건 · 스키마 0 (Mantis ${MANTIS} 미해결 · 원인 ${cause} · 태스크 결과 ${JSON.stringify(lg.결과 || null)})`).to.eq(false);
+        expect(zero, `MariaDB 탐색 결과 0건 · 스키마 0 (Mantis ${MANTIS} 미해결 · 원인 ${cause2} · 태스크 결과 ${JSON.stringify(lg.결과 || null)})`).to.eq(false);
         return;
       }
       // 결과가 생겼으면 (0039010 해결 뒤) : 오브젝트 수집 + 기대 컬럼 탐지
       expect(r.오브젝트.스키마, '메타정보 수집 — 스키마 수').to.be.greaterThan(0);
       expect(r.오브젝트.테이블, '메타정보 수집 — 테이블 수').to.be.greaterThan(0);
+      // [12-16 · 0039010 기대 결과 1] 컬럼까지 수집 · 탐색 진행 로그(scanTargetSchemaCnt)도 0 이 아님 · 자산 상세 조회에 결과가 나옴
+      expect(r.오브젝트.컬럼, '메타정보 수집 — 컬럼 수').to.be.greaterThan(0);
+      const prog = (r.로그 || {}).탐색진행;
+      if (prog) expect(prog.스키마, '탐색 진행 END — scanTargetSchemaCnt').to.be.greaterThan(0);
+      expect((r.상세 || {}).건수, '자산 상세 조회 건수 (0039010 : 0건이었음)').to.be.greaterThan(0);
       const blob = JSON.stringify([r.상세ro, r.확정ro]).toLowerCase();
       const found = EXPECT_COLS.filter((c) => blob.includes(c));
       note('탐지컬럼', { 찾음: found, 못찾음: EXPECT_COLS.filter((c) => !found.includes(c)) });
       note(`${MANTIS}_해결추정`, '스키마 · 결과가 0 이 아님 — Mantis 확인 후 기준(기대 컬럼 수) 다시 정함');
       expect(found.length, `기대 개인정보 컬럼(${EXPECT_COLS.join(', ')}) 중 1개 이상 탐지`).to.be.greaterThan(0);
+      // [12-16 · 0039010 기대 결과 2] customers.ssn · phone_number · email 이 자산 화면에 표시
+      expect(MUST_COLS.filter((c) => !found.includes(c)), `0039010 기대 컬럼(${MUST_COLS.join(' · ')}) 중 탐지 안 된 컬럼`).to.deep.eq([]);
     });
   });
 
