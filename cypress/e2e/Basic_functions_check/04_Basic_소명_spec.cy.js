@@ -186,6 +186,29 @@ describe('04_Basic_소명', () => {
       cy.log(`모든 결재 (로그인 아이디 ${USER_ID}) ${rows.length}건`);
       rows.forEach((tr) => expect(tr.innerText, `로그인 아이디 ${USER_ID} 검색 결과`).to.include(`(${USER_ID})`));
     });
+    // [12-16 · 2.9.12.0 · Mantis 0039556] 결재함 「부서」 칸에 같은 부서가 여러 번 들어감
+    //   SKIP_0039556 = true 로 바꾸면 실패 대신 기록만 (해결되면 false 로 되돌림)
+    //   (예: 「AI개발2팀, 개발그룹, AI개발2팀, 개발그룹, …」 — 윤호 화면 확인)
+    const SKIP_0039556 = true; // [12-16] 체크 동작 확인됨 (12행 중 12행 중복) → 해결 전까지 기록만
+    //   → 부서 칸을 쉼표로 나눠 같은 이름이 두 번 이상 나오면 실패 · 행별 결과는 cypress/probe/B04_결재함_부서중복.json
+    cy.get('th:visible').then(($th) => {
+      const col = [...$th].findIndex((e) => e.innerText.trim() === '부서');
+      expect(col, '결재함 머리글 「부서」 위치').to.be.at.least(0);
+      docRows().then(({ rows }) => {
+        const dup = [];
+        rows.forEach((tr) => {
+          const td = tr.querySelectorAll('td')[col];
+          const txt = td ? td.innerText.replace(/\s+/g, ' ').trim() : '';
+          const parts = txt.split(',').map((p) => p.trim()).filter(Boolean);
+          const twice = [...new Set(parts.filter((p, i) => parts.indexOf(p) !== i))];
+          if (twice.length) dup.push({ 행: tr.innerText.replace(/\s+/g, ' ').trim().slice(0, 60), 부서: txt, 중복: twice });
+        });
+        cy.writeFile('cypress/probe/B04_결재함_부서중복.json', { 시각: new Date().toISOString(), 로그인아이디: USER_ID, 행수: rows.length, 중복행수: dup.length, 예: dup.slice(0, 5) }, { log: false });
+        if (dup.length) cy.log(`${SKIP_0039556 ? '⚠️ [관찰 0039556]' : '❌ [0039556]'} 부서 중복 ${dup.length}행 — 예: ${dup[0].부서}`);
+        // 기록(writeFile)이 판정보다 먼저 끝나도록 판정을 cy.then 뒤로 미룸
+        cy.then(() => { if (!SKIP_0039556) expect(dup.length, `결재함 「부서」 칸 같은 부서 중복 (${rows.length}행 중)`).to.eq(0); });
+      });
+    });
     // 없는 아이디로 검색 → 0건
     searchByLoginId('zz_no_such_user_zz');
     docRows().then(({ rows }) => expect(rows.length, '없는 아이디 검색 결과').to.eq(0));
