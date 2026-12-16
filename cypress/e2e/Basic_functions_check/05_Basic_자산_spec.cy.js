@@ -337,8 +337,11 @@ describe('05_Basic_자산', () => {
     //   [2026-11-13 DB 등록 뒤] workspace/group 은 그룹만(items 비어 있음) → DB 까지 들어 있는 workspace?siteId= 로 비교 (전체 (1) · 자동탐색 (1))
     open('/logcatch/asset/database/customPrivacyAsset', '사용자 정의 개인정보 확정처리', '데이터베이스 확정처리', hasText('사용자 정의 개인정보 칼럼'));
     A.dumpScreen('B05_14_사용자정의');
+    let wsDb = -1; let dbNames = [];
     waitApi(/\/com26\/workspace\?siteId=/, '작업공간(그룹 · DB)', 0).then((x) => {
       const groups = x.ro || [];
+      wsDb = groups.reduce((n, g) => n + (g.items || []).length, 0);
+      dbNames = groups.flatMap((g) => (g.items || []).map((it) => it.name || it.databaseName || it.label || '')).filter(Boolean);
       const want = [`전체 (${groups.length})`, ...groups.map((g) => `${g.name} (${(g.items || []).length})`)];
       note('사용자정의_트리', { API: want });
       cy.get('body').should(($b) => expect(treeLabels($b), 'Database 트리 = 작업공간 API').to.include.members(want));
@@ -347,7 +350,42 @@ describe('05_Basic_자산', () => {
       expect(tableWith($b, ['테이블', '컬럼', '유형', '길이', '사용자 정의 칼럼', '개인정보 유형', '사용자 정의 칼럼 설정 사유', '잠금']), '사용자 정의 칼럼 표').to.exist;
       expect(tableWith($b, ['테이블', '컬럼', '변경 일자', '변경 내용', '변경 사유', '관리자']), '변경 이력 표').to.exist;
     });
-    waitApi(/\/privacy-custom-column\?/, '사용자 정의 칼럼', 0).then((x) => note('사용자정의_칼럼', { 상태: x.st, code: x.code, 건수: totalOf(x) }));
+    // [12-16] 작업공간에 DB 가 하나도 없으면 (트리 「Database (0)」) 칼럼 조회 요청이 나가지 않음 → 기록만 하고 넘어감
+    //   12-15 · 12-16 .21 : 작업공간 그룹 0개 — 이전(11-13)에는 「자동탐색 (1)」 그룹에 DB 1개
+    //   [12-16] 2.9.12.0~ : 화면을 열어도 DB 가 자동 선택되지 않아(「Database (0)」) 칼럼 조회 요청이 안 나감 → 트리에서 첫 DB 를 눌러 조회
+    cy.then(() => {
+      if (wsDb === 0) { note('사용자정의_칼럼', '작업공간 DB 0개 — 칼럼 조회 요청 없음 (트리 Database (0))'); return; }
+      // DB 가 접힌 그룹 안에 있음 (「전체 (1) › 자동탐색 (1)」 ▶ 접힘) → 트리 칸의 글자 요소를 직접 찾아 그룹 펼침 → DB 클릭
+      //   [12-16] 트리 클래스가 v-treeview 가 아니라 첫 시도에서 DB 노드를 못 찾음 → 글자만 보고 찾음
+      // [12-16] 글자가 아이콘(folder 등)과 같은 요소 안에 있어 「자식 없는 요소」 로는 못 찾음 → 요소 자신의 글자(텍스트 노드)로 찾음
+      const own = (e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').replace(/\s+/g, ' ').trim();
+      const leafs = ($b) => [...content($b).querySelectorAll('*')].filter((e) => shown(e) && own(e)).map((e) => Object.assign(e, { _own: own(e) }));
+      const findDb = ($b) => leafs($b).find((e) => dbNames.some((n) => e._own === n || e._own.startsWith(n)));
+      cy.get('body').then(($b) => {
+        if (net.some((x) => /\/privacy-custom-column\?/.test(x.url)) || findDb($b)) return;
+        // [12-16] 그룹 이름과 「(1)」 이 따로 된 글자 요소 → 「(1)」 만 잡으면 「전체 (1)」 줄을 눌러 트리를 접어 버림 → 이름이 「전체」가 아닌 그룹 이름 글자를 찾음
+        const L = leafs($b);
+        const grp = L.find((e) => /^자동탐색(\s*\(\d+\))?$/.test(e._own))
+          || L.find((e) => { const row = e.parentElement; const rt = row ? t(row) : ''; return /\(\d+\)\s*$/.test(rt) && !/전체/.test(e._own) && !/^\(\d+\)$/.test(e._own) && !/^folder/.test(e._own); });
+        // 진단용 : 트리 칸 HTML 일부 기록
+        const tr = L.find((e) => /^전체/.test(e._own));
+        if (tr) { let box = tr; for (let k = 0; k < 6 && box.parentElement; k++) box = box.parentElement; note('사용자정의_트리HTML', box.outerHTML.replace(/\s+/g, ' ').slice(0, 3000)); }
+        note('사용자정의_그룹', grp ? t(grp) : '그룹 글자 못 찾음');
+        if (!grp) return;
+        // [12-16] 트리는 vue-treeselect — 펼침 ▶ 은 같은 줄(.vue-treeselect__option)의 .vue-treeselect__option-arrow-container (폴더 아이콘 i 를 누르면 안 펼쳐짐)
+        const opt = grp.closest('.vue-treeselect__option');
+        const tog = opt ? opt.querySelector('.vue-treeselect__option-arrow-container') : null;
+        if (tog) cy.wrap(tog).click({ force: true }); else cy.wrap(grp).click({ force: true });
+        cy.wait(1500);
+      });
+      cy.get('body').then(($b) => {
+        if (net.some((x) => /\/privacy-custom-column\?/.test(x.url))) return;
+        const db = findDb($b);
+        note('사용자정의_DB선택', db ? t(db) : `DB 노드 못 찾음 (API DB : ${dbNames.join(', ')})`);
+        if (db) { cy.wrap(db).click({ force: true }); cy.wait(3000); }
+      });
+      waitApi(/\/privacy-custom-column\?/, '사용자 정의 칼럼', 0).then((x) => note('사용자정의_칼럼', { 상태: x.st, code: x.code, 건수: totalOf(x) }));
+    });
   });
 
   after(() => cy.writeFile('cypress/probe/B05_api.json', net.map((x) => ({ ...x, ro: undefined })), { log: false }));

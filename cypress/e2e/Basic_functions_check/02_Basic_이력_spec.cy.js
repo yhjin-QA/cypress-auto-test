@@ -67,14 +67,22 @@ describe('로그캐치 사이트 테스트', () => {
     // [2026-11-17] 검출 데이터 생성 — CRM(.27) 실시간 DLP 테스터(dlp_tester.jsp)에 「등록」 사용자 user001(AI개발2팀)로 개인정보가 든 채팅 메시지 전송
     //   (손으로 하던 dlp_tester.jsp 전송과 같은 요청: POST action=send · chatMsg) → 이 스크립트가 뒤에서 오늘 날짜 「검출」 을 조회
     //   값은 형식만 맞춘 가짜 (주민번호 체크섬 맞춤 · 테스트 카드번호). 비밀번호는 Node(crmFetch)가 cypress.env.json 에서 직접 읽음
-    cy.task('crmFetch', {
+    // [12-16] GitHub 2.9.13.0 Basic : 첫 시도에서 전송 응답 없음(status null · .27 응답 지연) → 재시도로 통과. 테스트 전체 재시도 대신 전송만 최대 3번 (10초 간격)
+    const dlpOpts = () => ({
       userId: 'user001', path: '/crm/dlp_tester.jsp', method: 'POST', maxBody: 0,
       // [2.9.10.0] 사업자번호 추가 — 검출 탭에는 PATH 검출(사업자번호)만 나오고 이메일 등 PATTERN 검출은 안 나옴 (Mantis 0039177 · Depth 02_검출과 같은 메시지)
       form: { action: 'send', chatMsg: `[자동화 검출 생성 ${new Date().toISOString()}] 주민번호 900101-1234568 / 휴대폰 010-1234-5678 / 이메일 auto.dlp@test.co.kr / 카드 4111-1111-1111-1111 / 사업자번호 124-81-00998` },
-    }, { timeout: 90000, log: false }).then((r) => {
-      cy.log(`🧪 검출 데이터 생성 (dlp_tester.jsp) : 로그인 ${r.login} · 전송 ${r.status} ${r.error || ''}`);
-      cy.writeFile('cypress/probe/검출생성_dlp_tester.json', { at: new Date().toISOString(), login: r.login, status: r.status, error: r.error }, { log: false });
-      expect(r.status, 'dlp_tester.jsp 전송 응답 (200)').to.eq(200);
+    });
+    const dlpTries = [];
+    const sendDlp = (n = 1) => cy.task('crmFetch', dlpOpts(), { timeout: 90000, log: false }).then((r) => {
+      dlpTries.push({ 번째: n, status: r.status, error: r.error || null });
+      if (r.status !== 200 && n < 3) { cy.log(`⚠️ dlp_tester.jsp 전송 ${n}번째 응답 ${r.status} ${r.error || ''} — 10초 뒤 다시`); cy.wait(10000); return sendDlp(n + 1); }
+      return cy.wrap(r, { log: false });
+    });
+    sendDlp().then((r) => {
+      cy.log(`🧪 검출 데이터 생성 (dlp_tester.jsp) : 로그인 ${r.login} · 전송 ${r.status} ${r.error || ''} (시도 ${dlpTries.length}번)`);
+      cy.writeFile('cypress/probe/검출생성_dlp_tester.json', { at: new Date().toISOString(), login: r.login, status: r.status, error: r.error, 시도: dlpTries }, { log: false });
+      cy.then(() => expect(r.status, 'dlp_tester.jsp 전송 응답 (200)').to.eq(200));
     });
 
     // ==========================================

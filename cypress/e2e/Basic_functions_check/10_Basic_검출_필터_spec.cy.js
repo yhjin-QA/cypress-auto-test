@@ -95,8 +95,14 @@ const readState = ($p) => {
   const histTb = tbs.find(isHist);
   const listTb = tbs.find((tb) => !isHist(tb));
   const listMissing = !listTb;
+  // [12-16 · 2.9.12.0~] 변경 이력이 0건이면 변경 이력 표가 아예 그려지지 않음 (12-15 · 12-16 .21 특정 SQL 제외 탭) → 0건으로 봄
+  if (!histTb && listTb) {
+    const lt = pg.length ? pg[0] : rows(listTb).length;
+    return { listMissing, histMissing: true, label: Number((lab.match(/\((\d+)\)/) || [])[1] || 0), listTotal: rows(listTb).length ? lt : 0, histTotal: 0, listHead: head(listTb), histHead: [], list: rows(listTb), hist: [] };
+  }
   if (listMissing) {
-    return { listMissing, label: Number((lab.match(/\((\d+)\)/) || [])[1] || 0), listTotal: 0, histTotal: pg[pg.length - 1], listHead: [], histHead: head(histTb), list: [], hist: rows(histTb) };
+    // [12-16] 목록 · 변경 이력 표가 둘 다 없으면 (둘 다 0건) 변경 이력도 0건으로 봄
+    return { listMissing, histMissing: !histTb, label: Number((lab.match(/\((\d+)\)/) || [])[1] || 0), listTotal: 0, histTotal: histTb ? pg[pg.length - 1] : 0, listHead: [], histHead: head(histTb), list: [], hist: rows(histTb) };
   }
   if (histTb && tbs.indexOf(histTb) === 0) tbs.reverse();
   const listEmpty = rows(tbs[0]).length === 0;
@@ -307,11 +313,11 @@ describe('10_Basic_검출_필터', () => {
     state(T, (s) => {
       // 목록이 0건이라 표가 안 그려지면 머리 확인은 등록 뒤로 미룸 (등록 뒤 state 에서 목록 행 · 값 확인)
       if (!s.listMissing) expect(s.listHead.slice(0, 5), '필터 목록 머리').to.deep.eq(['특정 SQL', '설명', '업무시스템', 'Log Tracer', '삭제']);
-      expect(s.histHead.slice(0, 4), '변경 이력 머리').to.deep.eq(['발생 일시', '관리자', 'IP', '조건']);
+      if (!s.histMissing) expect(s.histHead.slice(0, 4), '변경 이력 머리').to.deep.eq(['발생 일시', '관리자', 'IP', '조건']);
       expect(s.label, '필터 목록 (N) = 목록 전체 수').to.eq(s.listTotal);
       expect(s.list.filter((r) => r.join(' ').includes(PREFIX)).length, '남은 임시 값').to.eq(0);
     }).then((s) => {
-      note('B10F_시작', { label: s.label, histTotal: s.histTotal, histTop: s.hist[0] || null });
+      note('B10F_시작', { label: s.label, histTotal: s.histTotal, histTop: s.hist[0] || null, 변경이력표없음: !!s.histMissing });
       cy.wrap(s).as('base');
     });
     pane(T).within(() => {
@@ -373,6 +379,8 @@ describe('10_Basic_검출_필터', () => {
       });
       state(T, (s) => {
         expect(s.histTotal, '등록 뒤 변경 이력 수').to.eq(b.histTotal + 1);
+        // [12-16] 시작 때 변경 이력이 0건이라 머리를 못 봤으면 등록 뒤 여기서 확인
+        expect(s.histHead.slice(0, 4), '변경 이력 머리 (등록 뒤)').to.deep.eq(['발생 일시', '관리자', 'IP', '조건']);
         const h = s.hist[0] || [];
         expect(h[3], '변경 이력 맨 위 조건').to.eq('Add');
         expect(h[1], '변경 이력 관리자').to.include(`(${A.ADMIN_ID()})`);
@@ -463,7 +471,7 @@ describe('10_Basic_검출_필터', () => {
         // [12-10] should 안에서는 cy 명령을 쓸 수 없음 (등록 필터 0건일 때 cy.log 로 실패) → 0건 기록은 아래 then 의 note 로
         if (T.col) expect(s.listHead[0], `${T.label} 목록 첫 칸 머리`).to.eq(T.col);
         // [관찰] CONTENT-TYPE 제외 첫 칸 머리 : 아래 then 에서 기록만
-        expect(s.histHead.slice(0, 4), `${T.label} 변경 이력 머리`).to.deep.eq(['발생 일시', '관리자', 'IP', '조건']);
+        if (!s.histMissing) expect(s.histHead.slice(0, 4), `${T.label} 변경 이력 머리`).to.deep.eq(['발생 일시', '관리자', 'IP', '조건']);
         expect(s.list.filter((r) => r.join(' ').includes(PREFIX)).length, `${T.label} 임시 값 없음`).to.eq(0);
       }).then((s) => {
         if (s.listMissing) note(`B10F_탭_${T.label}_목록없음`, '등록 필터 0건 — 목록 표가 그려지지 않음 (2.9.9.0)');
