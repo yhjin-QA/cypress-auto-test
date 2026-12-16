@@ -145,6 +145,10 @@ const ensureOpen = (tab, n = 0, clicks = 0) => pane(tab).then(($p) => {
   closed.forEach((S) => {
     const c = sectionCard(p, S.name);
     const icon = [...c.querySelectorAll('i, .v-icon')].find((i) => /^(keyboard_arrow_(down|up)|expand_(more|less))$/.test(t(i)));
+    // [12-16] 펼친 상태 화살표는 「⌄ keyboard_arrow_down」 · 접힌 상태는 「keyboard_arrow_up」 (사용자 정의 확정처리 화면 등과 같음)
+    //   2.9.12.0~ 0건이면 표가 아예 안 그려져 「펼쳐 있는데 비어 있음」 을 접힘으로 잘못 보고 눌러 접어 버림 (GitHub 12-16 : 특정 SQL · 사용자 IP 탭 실패)
+    //   → 펼친 화살표(down · expand_more)면 누르지 않음
+    if (icon && /^(keyboard_arrow_down|expand_more)$/.test(t(icon))) { note(`펼침_${tab.label}_${S.name}`, '펼쳐 있음 (0건이라 표 없음) — 누르지 않음'); return; }
     note(`펼침_${tab.label}_${S.name}`, icon ? `접혀 있어 ${t(icon)} 클릭` : '접혀 있으나 화살표 못 찾음 — 제목 클릭');
     cy.wrap(icon || c.querySelector('.c-headline')).scrollIntoView().click({ force: true });
     cy.wait(1500);

@@ -1109,7 +1109,7 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
       cy.wait(1500);
       return cy.get('body').then(($b) => {
         const open = $b.find('.v-dialog--active').filter((i, e) => !!(e.offsetWidth || e.offsetHeight)).length > 0;
-        if (open || n >= 1) { // [12-15 · 0039483 해결] 다시 누르기 우회 해제 (다시 켜려면 4)
+        if (open || n >= 2) { // [12-16] 0039483 해결 뒤에도 GitHub 실행에서 첫 클릭에 창이 안 열린 적 있음 (테스트 전체 재시도로 통과) → 1번만 다시 누르고, 2번째에 열리면 관찰 기록
           cy.writeFile('cypress/probe/B02_통합엑셀창.json', { 시각: new Date().toISOString(), 열림: open, 번째: n }, { log: false });
           if (n > 1) cy.log(`⚠️ [0039483 관련] 통합 탭 엑셀 다운로드 창 : ${n}번째 눌러서 ${open ? '열림' : '안 열림'}`);
           return;
