@@ -659,7 +659,11 @@ cy.get('body').then(($body) => {
     const $exec = $row.find('.policy-exec-cell > span');
     expect($exec.attr('class'), `${tag} 실행 상태 클래스`).to.match(/^exec-/);
     if ($exec.hasClass('exec-ok')) {
-      expect($exec.text().replace('check_circle_outline', '').trim(), `${tag} 실행 결과`).to.eq('성공');
+      // [12-16 · 2.9.12.0] 성공 표시 뒤에 실행 방식 · 지연 표시가 붙음 (예: 「성공 schedule 통계 1일 지연」) → 「성공」으로 시작하면 통과
+      const execTxt = $exec.text().replace('check_circle_outline', '').replace(/\s+/g, ' ').trim();
+      expect(execTxt, `${tag} 실행 결과`).to.match(/^성공/);
+      const extra = execTxt.replace(/^성공\s*/, '');
+      if (extra) cy.log(`ℹ️ ${tag} 실행 결과 추가 표시 : ${extra}`);
     }
 
     // 실행 시각 - yyyy-MM-dd HH:mm
