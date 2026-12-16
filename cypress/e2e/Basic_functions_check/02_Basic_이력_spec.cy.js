@@ -464,6 +464,8 @@ describe('로그캐치 사이트 테스트', () => {
       // 엑셀 다운로드 창 : 비어 있는 선택칸은 첫 항목 · detail 이면 「상세」 체크 · 저장 → 새 파일
       // [12-09 · Mantis 0039483] 두 번째 요청은 파일이 안 오고, 다시 한 번 요청하면 내려옴 (윤호 수동 확인)
       //   → 60초 안에 안 오면 같은 조건으로 다시 요청 (최대 3번) · 몇 번째에 내려왔는지 R[key].요청기록 · R.관찰_0039483 에 남김
+      // [12-15 · 2.9.12.0 !1900 0039483 해결] 다시 요청 우회 해제 → 한 번 요청에 파일이 와야 통과 (다시 켜려면 3)
+      const MAX_REQ_0039483 = 1;
       const doExcel = (key, detail, attempt = 1) => {
         if (attempt === 1) R[key] = { 요청기록: [] };
         let before = [];
@@ -507,14 +509,14 @@ describe('로그캐치 사이트 테스트', () => {
         const waitX = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
           const nw = fs.filter((x) => !before.includes(x) && !/\.(crdownload|tmp)$/.test(x));
           // [12-09] 2.9.11.0 .21 에서 「상세 포함」 파일이 2분 안에 안 내려옴 → 3분까지 기다림
-          if (nw.length || n >= (attempt < 3 ? 12 : 36)) return nw;
+          if (nw.length || n >= (attempt < MAX_REQ_0039483 ? 12 : 36)) return nw;
           cy.wait(5000, { log: false });
           return waitX(n + 1);
         });
         return waitX().then((nw) => {
           R[key].새파일 = nw;
           R[key].요청기록.push({ 번째: attempt, 파일: nw.length ? nw : '안 옴' });
-          if (!nw.length && attempt < 3) {
+          if (!nw.length && attempt < MAX_REQ_0039483) {
             nX();
             cy.log(`⚠️ [0039483] ${key} ${attempt}번째 요청 파일 안 옴 → 다시 요청`);
             cy.get('body').then(($b) => { const c = $b.find('.v-snack__content .v-btn, .v-snack__content button').filter((i, e) => vis(e)); if (c.length) cy.wrap(c).click({ force: true, multiple: true }); });
@@ -1099,7 +1101,7 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
       cy.wait(1500);
       return cy.get('body').then(($b) => {
         const open = $b.find('.v-dialog--active').filter((i, e) => !!(e.offsetWidth || e.offsetHeight)).length > 0;
-        if (open || n >= 4) {
+        if (open || n >= 1) { // [12-15 · 0039483 해결] 다시 누르기 우회 해제 (다시 켜려면 4)
           cy.writeFile('cypress/probe/B02_통합엑셀창.json', { 시각: new Date().toISOString(), 열림: open, 번째: n }, { log: false });
           if (n > 1) cy.log(`⚠️ [0039483 관련] 통합 탭 엑셀 다운로드 창 : ${n}번째 눌러서 ${open ? '열림' : '안 열림'}`);
           return;

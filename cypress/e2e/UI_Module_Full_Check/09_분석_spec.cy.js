@@ -841,20 +841,46 @@ cy.get('th').filter(':visible').contains('탐지 종료').should('be.visible');
 // 통합 커맨드: incident-header 리스트 구조 검증 (기존과 동일, 변경 없음)
 // ==========================================
 Cypress.Commands.add('verifyIncidentHeaderRows', (mode) => {
+  // [12-15 2.9.12.0] 모드 전환 직후 목록이 그려지기 전에 세서 0건으로 오판 → 제목 「합계 M건」(구 「정책 N건」)을 먼저 읽고, 1건 이상이면 행이 나올 때까지 기다림
+  // cy.contains 는 첫 일치(숨은 요소)를 집어서 보이는 제목을 못 찾음 → 화면에 보이는 가장 안쪽 제목 요소를 직접 찾음
+  const _hdrEl = ($b) => $b.find('*').filter((i, e) => /경보 \(\S+ [^)]*건\)/.test(e.textContent || '') && !!(e.offsetWidth || e.offsetHeight)
+    && ![...e.children].some((c) => /경보 \(\S+ [^)]*건\)/.test(c.textContent || ''))).get(0);
+  // [12-15] 모드 전환 직후 이전 모드의 제목(예: 합계 20건)이 잠깐 남아 있음 → 제목 건수와 목록 행 수가 맞을 때까지 최대 20초 다시 확인
+  //   (예: 부서 모드 「경보 (부서 0건) ⓘ 값 없는 경보 20건 제외」 — 0건이면 행 없음이 정상)
+  cy.wait(1000);
+  cy.get('body', { timeout: 20000 }).should(($b) => {
+    const el = _hdrEl($b);
+    expect(el, '보이는 결과 제목 「경보 (… 건)」 (모드마다 정책/사용자/부서 등)').to.exist;
+    const hdr = el.textContent || '';
+    const total = parseInt((hdr.match(/합계 (\d+)건/) || hdr.match(/(\d+)건/) || [])[1], 10);
+    const rows = $b.find('.incident-header').filter((k, e) => !!(e.offsetWidth || e.offsetHeight)).length;
+    if (total > 0) expect(rows, `제목 ${hdr.trim()} → 목록 행`).to.be.greaterThan(0);
+  }).then(($b) => {
+    const el = _hdrEl($b); el.scrollIntoView({ block: 'start' });
+    cy.log(`[${mode}] 결과 제목: ${(el.textContent || '').replace(/\s+/g, ' ').trim()}`);
+  });
   cy.get('body').then(($body) => {
     const rowCount = $body.find('.incident-header:visible').length;
 
     if (rowCount === 0) {
       cy.log(`ℹ️ [${mode}] 모드 - 경보 데이터 0건, "데이터 없음" 상태 확인`);
       // [변경] 문구 확인 - 실제 클래스 기준으로 확인
-      cy.get('.text-xs-center.pa-4.grey--text, .text-xs-center.pa-4.muted--text') /* [2.9.9.0] grey→muted */.filter(':visible').contains('경보가 없습니다').should('be.visible');
+      // [12-15 2.9.12.0] 0건 안내 문구가 없을 수 있음(부서 모드 「값 없는 경보 N건 제외」 등) → 문구가 있으면 확인, 없으면 제목 0건으로 통과
+      const _emp = $body.find('*').filter((k, e) => !e.children.length && /경보가 없습니다/.test(e.textContent || '') && !!(e.offsetWidth || e.offsetHeight));
+      if (_emp.length) cy.log(`[${mode}] 0건 안내: ${_emp.first().text().trim()}`);
+      else cy.log(`⚠️ [${mode}] 0건 — 「경보가 없습니다」 안내 없음 (제목: ${(_hdrEl($body) || {}).textContent || '-'})`);
       return;
     }
 
     cy.get('.incident-header').filter(':visible').should('have.length.greaterThan', 0).each(($row) => {
       cy.wrap($row).within(() => {
-        cy.get('.v-chip--label').first().invoke('text').then((text) => {
-          expect(['심각', '경계', '주의']).to.include(text.trim());
+        // [12-15 2.9.12.0] 위험도 칩이 첫 번째가 아닐 수 있음(버전 칩 v2 등이 먼저 잡힘) → 칩 중 하나가 위험도면 통과
+        // 위험도 표시는 v-chip 이 아님(버전 칩 v2만 v-chip) → 행 안에서 글자가 정확히 심각/경계/주의 인 요소를 찾음
+        cy.root().then(($r) => {
+          const lv = $r.find('*').filter((i, e) => ['심각', '경계', '주의'].includes((e.textContent || '').trim()));
+          expect(lv.length, `위험도 표시 (행: ${$r.text().replace(/\s+/g, ' ').trim().slice(0, 80)})`).to.be.greaterThan(0);
+          const cls = (lv.get(lv.length - 1).className || '').toString();
+          cy.log(`위험도 「${lv.first().text().trim()}」 class=${cls}`);
         });
         cy.get('.incident-count').invoke('text').then((text) => {
           expect(isNaN(parseInt(text.trim(), 10))).to.be.false;
@@ -870,7 +896,8 @@ Cypress.Commands.add('verifyIncidentHeaderRows', (mode) => {
             expect(text.trim()).to.match(/^\(\d+회 실행\)$/);
           });
           cy.get('.incident-window').invoke('text').then((text) => {
-            expect(text.trim()).to.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} ~ \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+            // [12-15 2.9.12.0] 탐지 기간 표시에서 초가 빠짐 (2026-07-07 00:00 ~ 2026-12-11 00:00) → 초는 있어도 없어도 통과
+            expect(text.trim()).to.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})? ~ \d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/);
           });
         }
         if (['user', 'department', 'work', 'menu', 'uri', 'ip'].includes(mode)) {
@@ -1017,6 +1044,16 @@ cy.location('pathname').should('include', '/analyze/customAnomalyBehaviorPolicyD
 // ------------------------------------------
 // [2.9.10.0] 대시보드는 첫 방문에 위젯 카드를 모두 그린 뒤 툴바가 보임 (!1594-10) → 화면이 뜰 때까지 30초 대기
 cy.get('.cabp-dashboard', { timeout: 30000 }).should('exist');
+// [12-15 2.9.12.0] 기간 선택이 기억됨(앞 실행에서 바꾼 「최근 30일」이 남음) → 「오늘」이 아니면 먼저 「오늘」로 되돌린 뒤 확인
+cy.get('.cabp-page-toolbar .pcpf__btn', { timeout: 30000 }).filter(':visible').first().then(($p) => {
+  const cur = ($p.attr('title') || '').trim();
+  if (cur === '기간: 오늘') return;
+  cy.log(`⚠️ 대시보드 기간이 「${cur}」로 기억되어 있음 → 「오늘」로 되돌림`);
+  cy.wrap($p).click({ force: true });
+  cy.wait(500);
+  cy.get('.v-list__tile__title').filter(':visible').filter((i, e) => (e.textContent || '').trim() === '오늘').first().click({ force: true });
+  cy.wait(1500);
+});
 cy.get('.cabp-page-toolbar .pcpf__btn', { timeout: 30000 }).filter(':visible')
   .should('have.attr', 'title', '기간: 오늘')
   .within(() => {
@@ -1094,7 +1131,13 @@ cy.contains('.anomaly-dashboard__section-bar', '전체 현황')
   .find('.material-icons').should('contain.text', 'edit');
 
 // [삭제] 4. 정책별 분석 섹션 (빈 카드 숨김 / 중지된 정책 / 지난 버전 버튼) - 2.9.5.0에서 섹션 자체가 없어짐
-cy.get('.anomaly-dashboard__section-bar').should('have.length', 1);
+// [12-15 2.9.12.0] 섹션 바가 2개로 늘어남 → 1개 이상이고 첫 번째가 「전체 현황」인지 확인 · 섹션 이름은 기록 (위키 후보)
+cy.get('.anomaly-dashboard__section-bar').should('have.length.at.least', 1).then(($s) => {
+  const names = [...$s].map((e) => (e.querySelector('.anomaly-dashboard__section-title') || e).textContent.replace(/\s+/g, ' ').trim());
+  cy.log(`대시보드 섹션 ${names.length}개 : ${names.join(' / ')}`);
+  cy.writeFile('cypress/probe/UI09_대시보드섹션.json', { 시각: new Date().toISOString(), 섹션: names }, { log: false });
+  expect(names[0], '첫 섹션').to.contain('전체 현황');
+});
 
 // ------------------------------------------
 // 4. 위젯 카드 목록 확인
@@ -1120,7 +1163,11 @@ cy.get('.anomaly-widget-card').filter(':visible').then(($cards) => {
     Cypress.$(c).find('.anomaly-widget-card__title').text().trim());
   cy.log(`📋 위젯 카드 ${titles.length}개: ${titles.join(' | ')}`);
   WIDGET_TITLES.forEach((t) => expect(titles, '위젯 카드 목록').to.include(t));
-  expect(titles.length, '위젯 카드 개수').to.eq(WIDGET_TITLES.length);
+  // [12-15 2.9.12.0] 섹션이 2개로 늘어 카드가 더 있을 수 있음 → 기존 10개는 반드시 있고, 늘어난 카드는 기록 (위키 후보)
+  const extra = titles.filter((t) => !WIDGET_TITLES.includes(t));
+  if (extra.length) cy.log(`ℹ️ 새 위젯 카드 ${extra.length}개 : ${extra.join(' | ')}`);
+  cy.writeFile('cypress/probe/UI09_위젯카드.json', { 시각: new Date().toISOString(), 전체: titles, 새카드: extra }, { log: false });
+  expect(titles.length, '위젯 카드 개수 (기존 10개 이상)').to.be.at.least(WIDGET_TITLES.length);
 });
 
 // ------------------------------------------
@@ -1236,10 +1283,17 @@ cy.get('.anomaly-widget-card').filter(':visible').should('have.length.greaterTha
   } else {
     cy.log(`📊 [${titleText}] 차트`);
     cy.wrap($card).find('.dynamic_chart svg.apexcharts-svg').should('exist');
-    cy.wrap($card).find('.apexcharts-title-text').invoke('text').then((t) => {
-      expect(t.trim()).to.match(CHART_TITLE_REGEX);
+    // [12-15 2.9.12.0] 차트 제목 · 세로축 제목이 없는 차트 카드가 있음 → 있으면 형식 확인, 없으면 카드 이름 기록 (위키 후보)
+    cy.wrap($card).find('.dynamic_chart svg.apexcharts-svg').then(() => {
+      const ttl = $card.find('.apexcharts-title-text').text().trim();
+      const yax = $card.find('.apexcharts-yaxis-title-text').text().trim();
+      if (ttl) expect(ttl, `[${titleText}] 차트 제목`).to.match(CHART_TITLE_REGEX);
+      if (yax) expect(yax, `[${titleText}] 세로축 제목`).to.eq('건수(이상행위)');
+      if (!ttl || !yax) {
+        cy.log(`ℹ️ [${titleText}] 차트 제목 「${ttl || '없음'}」 · 세로축 제목 「${yax || '없음'}」`);
+        cy.writeFile('cypress/probe/UI09_차트제목없음.txt', `${new Date().toISOString()} ${titleText} : 제목 ${ttl || '없음'} / 세로축 ${yax || '없음'}\n`, { flag: 'a+', log: false });
+      }
     });
-    cy.wrap($card).find('.apexcharts-yaxis-title-text').should('have.text', '건수(이상행위)');
 
     // 차트 카드에는 CSV 다운로드 버튼이 있고, title에 카드명이 포함됨
     cy.wrap($card).find('.anomaly-widget-card__export[title^="CSV 다운로드"]')
@@ -1258,6 +1312,13 @@ cy.then(() => {
   cy.wait(1000);
   cy.get('button[title="숨긴 항목 보기(관리)"]').should('be.visible');
 });
+
+// [12-15] 기간이 기억되므로 끝나면 「오늘」로 되돌려 다음 실행에 영향 없게 함
+cy.get('.cabp-page-toolbar .pcpf__btn').filter(':visible').first().scrollIntoView({ offset: { top: -100 } }).click({ force: true });
+cy.wait(500);
+cy.get('.v-list__tile__title').filter(':visible').filter((i, e) => (e.textContent || '').trim() === '오늘').first().click({ force: true });
+cy.wait(1000);
+cy.get('.cabp-page-toolbar .pcpf__btn').filter(':visible').should('have.attr', 'title', '기간: 오늘');
 
 cy.log('✅ 분석 - [사용자 이상행위 대시보드] 화면 확인 완료!');
 

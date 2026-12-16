@@ -421,8 +421,9 @@ describe('로그캐치 사이트 테스트', () => {
       cy.get('input[placeholder="YYYY-MM-DD"]').filter(':visible').should('have.length', 2);
       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
       // 결과 제목 「경보 (정책 N건)」, 0건이면 「경보가 없습니다.」
-      cy.contains(/경보 \(정책 \d+건\)/).should('be.visible').invoke('text').then((txt) => {
-        const n = parseInt((txt.match(/정책 (\d+)건/) || [])[1], 10);
+      // [12-15 2.9.12.0] 제목이 「경보 (정책 N개 그룹 / 합계 M건)」으로 바뀜 → 두 형식 모두 허용, 건수는 합계 M
+      cy.contains(/경보 \(정책 (\d+건|\d+개 그룹 \/ 합계 \d+건)\)/).should('be.visible').invoke('text').then((txt) => {
+        const n = parseInt((txt.match(/합계 (\d+)건/) || txt.match(/정책 (\d+)건/) || [])[1], 10);
         cy.log(`이상행위 경보 정책 ${n}건`);
         if (n === 0) cy.contains('경보가 없습니다.').should('be.visible');
       });

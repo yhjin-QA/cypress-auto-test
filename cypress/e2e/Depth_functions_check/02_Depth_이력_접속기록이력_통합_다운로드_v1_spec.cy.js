@@ -302,7 +302,7 @@ describe('로그캐치 사이트 테스트', () => {
 
     const checkNewFile = (attempt = 0) => {
       if (attempt > 30) {
-        if (req < 3) {
+        if (req < 1) { // [12-15 · 2.9.12.0 0039483 해결] 다시 요청 우회 해제 (다시 켜려면 3)
           cy.log(`↻ [0039483] [${downloadType}] ${req}번째 요청 파일 없음 → 다시 요청`);
           cy.writeFile(`cypress/probe/D02DL_${downloadType}_재요청.json`, { 유형: downloadType, 실패요청: req, 관찰_0039483: '다운로드 요청 뒤 파일이 생성되지 않아 다시 요청' }, { log: false });
           cy.get('body').type('{esc}');

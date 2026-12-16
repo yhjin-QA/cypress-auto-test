@@ -529,7 +529,9 @@ describe('로그캐치 사이트 테스트', () => {
     //   0039433 해결되면 아래 it1553 을 it 으로 바꿔 매일 실행
     // [12-08 · 2.9.11.0 .21] 0039433 재현됨 — 그대로 들여오기 업로드 500 {"code":1004,"message":"SQL Exception"} (!1812 로 해결 안 됨, 윤호 확인)
     //   → 다시 skip. 2.9.12.0 에서 재확인 : 그때 아래를 const it1553 = it; 로 바꿔 매일 실행 (단건 확인은 --env D10M_IMPORT=1)
-    const it1553 = (Cypress.env('D10M_IMPORT') || Cypress.env('D10M_CHECK_ONLY')) ? it : it.skip;
+    // [12-15 · 2.9.12.0 !1884 0039433 해결] 매일 실행으로 되돌림 (다시 건너뛰려면 아래 줄을 원래대로)
+    // const it1553 = (Cypress.env('D10M_IMPORT') || Cypress.env('D10M_CHECK_ONLY')) ? it : it.skip;
+    const it1553 = it;
     it1553('[2.9.10.0] 메뉴 엑셀 그대로 들여오기 → 행위 유형 유지 (!1553 · 0038764)', { retries: 0 }, () => {
       A.ignoreErrors();
       A.loginAdmin();

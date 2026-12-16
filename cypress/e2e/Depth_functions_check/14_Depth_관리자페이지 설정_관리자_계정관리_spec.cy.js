@@ -459,6 +459,14 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     const D14A = {};
     cy.log('🔒 [!1734-1] 부서장이 아닌 계정에 ComplianceManagers → 거부(1003) 확인');
     pickGroup('ComplianceManagers');
+    // [12-16 · 2.9.12.0 !1876 0039494] 비부서장 계정에 부서장 권한 그룹 「선택 제한 안내」가 생김 → 선택 직후 안내 · 선택값 기록
+    cy.wait(800);
+    cy.get('body').then(($b) => {
+      const vis = (e) => !!(e.offsetWidth || e.offsetHeight);
+      D14A.선택안내 = $b.find('.v-snack__content, .v-dialog--active, .v-alert, [role="alert"], .v-messages__message, .error--text').filter((i, e) => vis(e) && /부서장/.test(e.textContent || '')).toArray().map((e) => (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200));
+      const sel = $b.find('label').filter((i, e) => /권한 그룹/.test(e.textContent || '')).closest('.v-input').find('.v-select__selections')[0];
+      D14A.선택값 = sel ? (sel.textContent || '').trim() : null;
+    });
     cy.intercept('POST', '**/manager-account').as('cmAdmin');
     cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
     cy.wait('@cmAdmin').then((x) => {
@@ -472,15 +480,29 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
       const vis = (e) => !!(e.offsetWidth || e.offsetHeight);
       D14A.화면안내 = $b.find('.v-snack__content, .v-dialog--active, .v-alert, [role="alert"]').filter((i, e) => vis(e) && /부서장/.test(e.textContent || '')).toArray().map((e) => (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 150));
       if (!D14A.화면안내.length) D14A.관찰_0039494 = '거부(1003) 사유가 화면에 표시되지 않음';
+      D14A.시각 = new Date().toISOString();
       cy.writeFile('cypress/probe/D14A_1003.json', D14A, { log: false });
-      expect(D14A.상태, '[!1734-1] 부서장이 아닌 계정에 ComplianceManagers 저장은 거부').to.eq(400);
-      expect(String(D14A.code), '[!1734-1] 거부 코드 1003').to.eq('1003');
+      // [12-16 · 2.9.12.0 0039494 해결] 두 가지 모두 허용
+      //   (가) 서버 거부 400 · 1003 + 화면에 거부 사유(부서장) 안내
+      //   (나) 화면에서 선택이 막혀 그룹이 바뀌지 않은 채 저장 200 + 「부서장」 제한 안내 (아래에서 auto 그룹 유지 확인)
+      if (D14A.상태 === 400) {
+        expect(String(D14A.code), '[!1734-1] 거부 코드 1003').to.eq('1003');
+        expect(D14A.화면안내, '[0039494] 거부 사유(부서장) 화면 안내').to.not.be.empty;
+      } else {
+        cy.log(`ℹ️ [0039494] 저장 ${D14A.상태} · 선택값 「${D14A.선택값}」 · 선택 안내 ${JSON.stringify(D14A.선택안내)}`);
+        expect([...(D14A.선택안내 || []), ...(D14A.화면안내 || [])], '[0039494] 비부서장 부서장 권한 그룹 선택 제한 안내').to.not.be.empty;
+      }
     });
 
     // [12-09] 1003 거부 뒤 창을 닫고, AutoUser 가 auto 그룹 그대로인지(거부된 저장이 반영되지 않았는지) 확인
     // [12-09] 수정은 창이 아니라 편집 「페이지」(/logcatch/config/managerAccount?managerId=…) → 새로고침하면 HTTP 404 (Mantis 0039496) 이므로 하단 「취소」로 목록 복귀
-    cy.get('button').filter(':visible').filter((i, e) => /^\s*취소\s*$/.test(e.textContent || '')).last().click({ force: true });
-    cy.wait(2500);
+    // [12-16] 저장이 200 으로 끝나면 이미 목록으로 돌아와 있음 → 편집 화면일 때만 「취소」
+    cy.url().then((u) => {
+      if (/managerAccount\?/.test(u)) {
+        cy.get('button').filter(':visible').filter((i, e) => /^\s*취소\s*$/.test(e.textContent || '')).last().click({ force: true });
+        cy.wait(2500);
+      }
+    });
     cy.url().should('include', 'manageAccount');
     cy.get('table').eq(1).within(() => {
         cy.contains('tr', 'AutoUser').within(() => {

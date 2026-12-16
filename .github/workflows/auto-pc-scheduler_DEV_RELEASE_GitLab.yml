@@ -399,8 +399,8 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content cypress_adminpw.log
           # [12-15] PowerShell 5.1 이 스크립트를 ANSI 로 읽어 한글 경로 · 문구가 깨짐 → 영문 파일명 · 영문 문구만 사용
-          if (Test-Path "cypress/probe/UI00_login_check.json") { Write-Host "[ADMIN-PW] login check (setupScreen = admin password setup screen shown):"; Get-Content "cypress/probe/UI00_login_check.json" } else { Write-Host "[ADMIN-PW] login check file not found" }
-          if (Test-Path "cypress/probe/UI_admin_pw_setup.json") { Write-Host "[ADMIN-PW] setup record:"; Get-Content "cypress/probe/UI_admin_pw_setup.json" } else { Write-Host "[ADMIN-PW] no setup record (setup screen not shown)" }
+          if (Test-Path "cypress/probe/UI00_login_check.json") { Write-Host "[ADMIN-PW] login check (setupScreen = admin password setup screen shown):"; Get-Content "cypress/probe/UI00_login_check.json" -Encoding UTF8 } else { Write-Host "[ADMIN-PW] login check file not found" }
+          if (Test-Path "cypress/probe/UI_admin_pw_setup.json") { Write-Host "[ADMIN-PW] setup record:"; Get-Content "cypress/probe/UI_admin_pw_setup.json" -Encoding UTF8 } else { Write-Host "[ADMIN-PW] no setup record (setup screen not shown)" }
           exit $code
 
       - name: Remove cypress.env.json

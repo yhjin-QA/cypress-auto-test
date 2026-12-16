@@ -957,7 +957,8 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
         const txt = snack.text().replace(/\s+/g, ' ').trim().slice(0, 300);
         cy.log(`⚠️ [0039483] 진행 창이 ${sec}초 넘게 남음 — 닫고 계속 : ${txt}`);
         cy.writeFile('cypress/probe/D02U_엑셀시간.json', { 시각: new Date().toISOString(), 초: sec, 진행창남음: txt, 관찰_0039483: '다운로드 진행 창이 0% 에서 멈춤' }, { log: false });
-        closeSnack();
+        // [12-15 · 2.9.12.0 0039483 해결] 기록만 하고 넘어가던 우회 해제 → 실패
+        cy.then(() => { throw new Error(`❌ [0039483 재발] 엑셀 다운로드 진행 창이 ${sec}초 넘게 남음 : ${txt}`); });
         return;
       }
       cy.wait(5000);
@@ -971,7 +972,7 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
       let req = 1;
       const checkNewFile = (attempt = 0) => {
         if (attempt > 30) {
-          if (req < 3) {
+          if (req < 1) { // [12-15 · 0039483 해결] 다시 요청 우회 해제 (다시 켜려면 3)
             req += 1;
             cy.log(`↻ [0039483] 파일 없음 → 엑셀 다운로드 다시 요청 (${req}번째)`);
             cy.writeFile('cypress/probe/D02U_엑셀_재요청.json', { 시각: new Date().toISOString(), 요청: req, 관찰_0039483: '다운로드 요청 뒤 파일이 생성되지 않아 다시 요청' }, { log: false });
@@ -986,8 +987,9 @@ cy.get('tbody tr').filter(':visible').first().then(($row) => {
           }
           // [12-10] 2.9.11.0 에서는 3번 요청해도 파일이 안 오는 경우가 있음 (진행 창 0% 멈춤 · 개발 답변 : 공통 API 연속 요청 가드 → 재처리 작업 반영 예정)
           //   → 알려진 결함이라 매일 실패로 두지 않고 관찰 기록만 · 2.9.12.0 에서 다시 판정으로 되돌릴 것
-          cy.log(`⚠️ [관찰 0039483] 요청 ${req}번에도 다운로드 파일 없음 — 2.9.11.0 알려진 결함으로 기록만`);
+          cy.log(`❌ [0039483 재발] 요청 ${req}번에도 다운로드 파일 없음`);
           cy.writeFile('cypress/probe/D02U_엑셀_미수신.json', { 시각: new Date().toISOString(), 요청: req, 관찰_0039483: '3번 요청해도 파일이 생성되지 않음 (진행 창 0% 멈춤)' }, { log: false });
+          cy.then(() => { throw new Error('❌ [0039483 재발] 엑셀 다운로드 요청 뒤 파일이 생성되지 않음'); });
           return;
         }
  

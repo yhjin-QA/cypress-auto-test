@@ -153,7 +153,8 @@ describe('07_2_Depth_보관_접속기록무결성_점검확인', () => {
       // [12-10 · 2.9.11.0] .21 업데이트(12-08) 전 날짜는 전부 「체크섬만 다름 · 건수 같음」 (20개 날짜) · 12-08 부터는 일치
       //   → 데이터 변경이 아니라 업데이트 뒤 체크섬 계산이 달라진 것으로 보임 (Mantis 0039501)
       //   업데이트 전 날짜는 기록만, DB_FIXED_FROM 이후 날짜만 판정 (원장 0039030 과 같은 방식)
-      const DB_FIXED_FROM = '20261208';
+      // [12-15 · 2.9.12.0 !2003 0039501 해결] 날짜 제외 해제 → 최근 30일 전체 판정 (다시 제외하려면 '20261208')
+      const DB_FIXED_FROM = '00000000';
       const dbNew = dbBad.filter((d) => String(d) >= DB_FIXED_FROM);
       const dbOld = dbBad.filter((d) => String(d) < DB_FIXED_FROM);
       if (dbOld.length) note('D07I_관찰_DB체크섬', `접속기록 DB 파티션(type 2) 체크섬 불일치 ${dbOld.length}개 날짜 — ${DB_FIXED_FROM} 이전 (2.9.11.0 업데이트 전 기준값 · Mantis 0039501)`);

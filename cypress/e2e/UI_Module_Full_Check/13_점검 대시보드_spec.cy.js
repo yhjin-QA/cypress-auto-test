@@ -257,6 +257,12 @@ cy.log('✅ 점검 대시보드 출력 및 차트 타이틀 확인 완료 ');
         const hit = $b.find('*').filter((i, e) => !e.closest('.v-menu__content') && !e.children.length && /모니터링 대시보드/.test(e.textContent) && !!(e.offsetWidth || e.offsetHeight)).length;
         expect(hit, '화면에 「모니터링 대시보드」 제목').to.be.greaterThan(0);
       });
+      // [12-15] 켜진 이상행위 정책이 있으면 「이상행위」 보기(심각/경계/주의)로 열림 → 「접속기록」 보기로 바꾼 뒤 TOP 10 확인 (Basic 13과 같은 방식)
+      cy.wait(2000);
+      cy.get('body').then(($b) => {
+        const sw = $b.find('button').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && (e.textContent || '').trim() === '접속기록')[0];
+        if (sw && !$b.text().includes('사용자별 개인정보 사용량 TOP 10')) { cy.log('「이상행위」 보기 → 「접속기록」 보기로 전환'); cy.wrap(sw).click({ force: true }); cy.wait(3000); }
+      });
       ['사용자별 개인정보 사용량 TOP 10', '부서별 개인정보 사용량 TOP 10', '업무시스템별 개인정보 사용량 TOP 10']
         .forEach((p) => cy.contains(p).scrollIntoView().should('be.visible'));
       cy.then(() => {
