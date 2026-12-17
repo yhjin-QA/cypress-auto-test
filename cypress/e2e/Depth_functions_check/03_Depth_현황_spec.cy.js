@@ -52,6 +52,9 @@ const checkAnomalyCard = () => cy.get('body').then(($b) => {
   });
 });
 
+// [12-17 · 2.9.14.0] 하단 표 맨 끝에 「상세 내역」(돋보기) 칸이 추가됨 → 마지막 칸 대신 머리글 「개인정보 사용 건수」 로 칸을 찾음 (없으면 예전처럼 마지막 칸)
+const countCol = ($row) => [...$row.closest('table').find('thead th')].findIndex((th) => /개인정보 사용 건수/.test((th.textContent || '').replace(/\s+/g, ' ')));
+
 describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
   
   it('03_Depth_현황 자동화 시나리오', () => {
@@ -298,7 +301,7 @@ const pagerAll = () => cy.get('body').then(($b) => {
      pagerAll();
     cy.get('table').filter(':visible').find('tbody tr').each(($row) => {
      // 각 행의 마지막 열(td) 텍스트 가져오기
-     const cellText = $row.find('td').eq(-1).text();
+     const cellText = $row.find('td').eq(countCol($row)).text();
      const num = parseInt(cellText.replace(/[^0-9]/g, ''), 10);
      if (!isNaN(num)) {
       cy.log(`➕ IP 검색 표 데이터: ${num}`); 
@@ -521,7 +524,7 @@ dashboardStats2.forEach((stat) => {
     pagerAll();
     cy.get('table').filter(':visible').find('tbody tr').each(($row) => {
       // 각 행의 마지막 열(td) 텍스트 가져오기
-      const cellText = $row.find('td').eq(-1).text();
+      const cellText = $row.find('td').eq(countCol($row)).text();
       const num = parseInt(cellText.replace(/[^0-9]/g, ''), 10);
       // 숫자가 정상적으로 존재할 때만 덧셈 수행
       if (!isNaN(num)) {
@@ -727,7 +730,7 @@ cy.get('@expectedTotal_IP').then((expectedTotal_IP) => {
   cy.get('table').filter(':visible').should('be.visible');
   pagerAll();
     cy.get('table').filter(':visible').find('tbody tr').each(($row) => {
-    const cellText = $row.find('td').eq(-1).text();
+    const cellText = $row.find('td').eq(countCol($row)).text();
     const num = parseInt(cellText.replace(/[^0-9]/g, ''), 10);
     if (!isNaN(num)) {
       cy.log(`➕ 표 데이터: ${num}`);

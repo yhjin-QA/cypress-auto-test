@@ -57,7 +57,7 @@ describe('로그캐치 Depth Jar 라이브러리 정합성 검증', () => {
 
             // 🌟 1. 건너뛴 파일명을 담을 빈 배열(바구니)을 준비합니다.
             const skippedFiles = [];
-            // [2026-12-17 · 2.9.14.0] 폐기된 태스크 4종 : 신규 설치(.71)는 「-retired.jar」 로 표시되지만 업데이트 설치(.21)는 옛 버전 기록이 남음 (Mantis 등록 예정)
+            // [2026-12-17 · 2.9.14.0] 폐기된 태스크 4종 : 신규 설치(.71)는 「-retired.jar」 로 표시되지만 업데이트 설치(.21)는 옛 버전 기록이 남음 (Mantis 0039576)
             //   → 이 4종이고 서버에 JAR 이 없을 때만 실패로 보지 않고 재현 여부를 기록 (JAR 이 있으면 그대로 검사)
             const RETIRED = /^logcatch-(anomaly-behavior|external-db-data|external-file-log|external-plugin-log)-\d/;
             const retiredLeft = [];
@@ -191,7 +191,7 @@ describe('로그캐치 Depth Jar 라이브러리 정합성 검증', () => {
                     if (skippedFiles.length > 0) {
                         cy.log(`⏩ [건너뛴 파일 목록]\n${skippedFiles.join('\n')}`);
                     }
-                    cy.log(`📝 폐기 태스크 옛 기록: ${retiredLeft.length ? `재현됨(결함) ${retiredLeft.length}건 — ${retiredLeft.join(', ')}` : '재현 없음(정상)'}`);
+                    cy.log(`📝 [0039576] 폐기 태스크 옛 기록: ${retiredLeft.length ? `재현됨(결함) ${retiredLeft.length}건 — ${retiredLeft.join(', ')}` : '재현 없음(정상)'}`);
                     cy.log(`라이브러리 불일치: ${mismatches.length}건`);
                     mismatches.forEach((m) => cy.log(`  - ${m.jar} : ${m.plugin} → 실제 ${m.actual}`));
                     cy.log('====================================================');
