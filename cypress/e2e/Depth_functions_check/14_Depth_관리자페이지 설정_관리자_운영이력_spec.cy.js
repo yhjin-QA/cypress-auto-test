@@ -529,7 +529,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
       const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
       const p2 = (x) => String(x).padStart(2, '0');
       const kst = (ms) => { const d = new Date(ms + 9 * 3600e3); return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())}`; };
-      const since = kst((R.엑셀요청시각 || Date.now()) - 120000);
+      const since = kst((R.엑셀요청시각 || Date.now()) - 30000); // [12-17] 120초 → 30초 : 재시도 때 앞 시도(약 75초 전)가 만든 파일까지 잡히던 것
       cy.contains('button.side-menu', '관리').click({ force: true });
       cy.wait(1000);
       cy.contains('.v-list__tile__title', '내부 파일 다운로드').click({ force: true });
@@ -542,7 +542,10 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         cy.wait(3000);
         return cy.get('body').then(($b) => {
           const rows = $b.find('tbody tr').filter((i, e) => vis(e) && e.querySelectorAll('td').length > 3).toArray();
-          const hit = rows.find((r) => { const t = tx(r); const st = (t.match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/) || [''])[0]; return st >= since && /완료/.test(t) && !/보고서/.test(t); });
+          // [12-17] 이번에 요청한 파일(운영 이력 중 가장 나중에 시작된 것)만 봄 — 「진행 중」이면 앞서 완료된 다른 파일을 쓰지 않고 기다림
+          const startOf = (r) => (tx(r).match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/) || [''])[0];
+          const mine = rows.filter((r) => /work-history-/.test(tx(r)) && startOf(r) >= since).sort((x, y) => startOf(y).localeCompare(startOf(x)))[0];
+          const hit = mine && /완료/.test(tx(mine)) ? mine : undefined;
           R.내부목록_앞행 = rows.slice(0, 3).map((r) => tx(r).slice(0, 160));
           if (hit || n >= 12) { R.내부파일행 = hit ? tx(hit).slice(0, 200) : null; n1579(); return cy.wrap(hit || null, { log: false }); }
           cy.wait(10000, { log: false });

@@ -433,287 +433,121 @@ describe('로그캐치 사이트 테스트', () => {
 
 
      //기능동작
-    //달력표를 펼침 2월 1일 선택하기
-    dateInputs().eq(0).find('.material-icons').contains('event').click({ force: true });
-    cy.wait(1000);
-    // 1. 상단 제목('2026년 2월')을 클릭하여 '월 선택 모드'로 바꿉니다.
-    cy.get('.menuable__content__active').find('.v-date-picker-header__value button').click({ force: true });
+     // =====================================================================
+     // [12-17 보완] 로그 뷰 공통 동작
+     //   업무 유형 · 로그 파일 선택 → tail OFF → 검색 → ① 조회 응답 200 ② 요청한 파일명 = 선택한 파일
+     //   ③ 「대상 로그 출력 결과」 제목의 파일명 ④ 로그 내용 (.std = 태스크 로그 경로 머리말 / 일자별 .log = 파일 날짜와 로그 줄 날짜)
+     //   - tail ON 은 새로 쌓이는 줄만 보여 주므로 내용 검증은 tail OFF(파일 전체)로 함
+     //   - 에디터는 화면에 보이는 줄만 그리므로 「특정 문구」 대신 첫 화면에서 항상 확인되는 값으로 검증
+     // =====================================================================
+     cy.intercept('GET', '**/task/list/task-log?*').as('taskLog');
 
-    // 2. '2월'이라는 글자를 찾아 클릭합니다.
-     cy.get('.v-date-picker-table--month').filter(':visible').contains('2월').click({ force: true });
-    // 달력 20일 클릭
-    cy.get('.v-date-picker-table').filter(':visible').contains('.v-btn__content', '1일').closest('.v-btn').click({ force: true });
-    //달력창 닫기
-    cy.get('body').type('{esc}');
-
-     cy.log('✅ 시작 날짜 지정 성공');
-
-    // 업무유형 - 로그 수집기
-     // '업무 유형' 클릭하여 콤보박스 열기 -----------------
-     cy.get('input[aria-label="업무 유형"]').click({ force: true });
-     cy.wait(1000);
-
-     // 콤보박스 리스트안에서 '로그 수집기'를 찾아 클릭합니다.
-     cy.get('.v-select-list').filter(':visible').contains('.v-list__tile__title', '로그 수집기').click({ force: true });
-     cy.wait(1000);
-
-     // 선택이 잘 되었는지 검증코드
-     cy.get('input[aria-label="업무 유형"]').closest('.v-input').should('contain', '로그 수집기');
-
-     // '로그 파일' 콤보박스을 찾아 클릭합니다.--------
-     cy.get('input[aria-label="로그 파일"]').click({ force: true });
-     cy.wait(1000);
-     
-     // 콤보박스 리스트안에서 'task_iid_2001.std'를 찾아 클릭합니다.
-     cy.get('.v-select-list').filter(':visible').contains('.v-list__tile__title', 'task_iid_2001.std').click({ force: true });
-     cy.wait(1000);
-
-     // 선택이 잘 되었는지 검증코드
-     cy.get('input[aria-label="로그 파일"]').closest('.v-input').should('contain', 'task_iid_2001.std');
-
-     // tail 토글 OFF-> ON
-     // tail 토글이 활성화되어 있는 경우 
-     //- 선택한 업무 유형의 로그 파일 중 최신 로그 파일 (task_iid_%.std) 을 가져와서 실시간 갱신되는 것을 보여줍니다.
-     //- 로그 파일을 선택하셨어도 최신 로그 파일만 보여줍니다. 
-     //tail 토글이 비활성화되어 있는 경우
-     //- 선택한 로그 파일의 전체 내용을 보여줍니다.
-     // [2.9.7] tail ON은 실시간(새로 쌓이는 줄만) 표시라 빈 화면 → tail OFF로 파일 전체 내용 검증
-     cy.get('input[aria-label="tail"]').uncheck({ force: true })
-     .should('not.be.checked'); // 실제로 체크가 되었는지 확실히 확인하고 넘어감
-     cy.wait(1000);
-
-     // 검색 버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
-     cy.wait(2000);
-
-     // 로그 출력 검증코드
-     // 로그 경로(LOGCATCH_TASK_LOGPATH)가 포함된 첫줄 텍스트 확인
-     // [2.9.7] 로그 머리말 형식 변경: 'target … /data/logcollector/data' → 'LOGCATCH_TASK_LOGPATH : [/home/logcatch/proc/logcollector/log]'
-     // cy.contains('.mtk1', /target.*\/home\/logcatch\/data\/logcollector\/data/).should('be.visible');
-     cy.contains('.view-line', /LOGCATCH_TASK_LOGPATH.*\/home\/logcatch\/proc\/logcollector\/log/).should('be.visible');
-     //cy.get('.mtk1').filter(':contains("/home/logcatch/data/logcollector/data")').should('have.length.at.least', 1); // 최소 1개 이상 존재하는지 확인
-     //--------------------------------------------------
-     
-     // 업무유형 - 접속 로그 분석기 
-     //'업무 유형' 클릭하여 콤보박스 열기 -----------------
-     cy.get('input[aria-label="업무 유형"]').click({ force: true });
-     cy.wait(1000);
-
-     // 콤보박스 리스트안에서 '접속로그 분석기'를 찾아 클릭합니다.
-     cy.get('.v-select-list').filter(':visible').contains('.v-list__tile__title', '접속 로그 분석기').click({ force: true });
-     cy.wait(1000);
-
-     // '로그 파일' 콤보박스을 찾아 클릭합니다.--------
-     cy.get('input[aria-label="로그 파일"]').click({ force: true });
-     cy.wait(1000);
-     
-     // [2.9.7] 날짜 고정 파일(DISCRIMINATOR_2002_api_20260204.log)은 비어 있을 수 있어
-     //   ① task_iid_2002.std(태스크 로그, LOGPATH 머리말 있음) 우선 ② 없으면 가장 최근 DISCRIMINATOR_2002_*.log 선택
-     cy.get('.v-select-list').filter(':visible').then(($list) => {
-       const titles = [...$list.find('.v-list__tile__title')].map((el) => el.textContent.trim());
-       cy.log(`접속 로그 분석기 로그 파일 목록: ${titles.join(', ')}`);
-       const dated = titles.filter((t) => /^DISCRIMINATOR_2002_.*\d{8}\.log$/.test(t)).sort();
-       const pick = titles.includes('task_iid_2002.std') ? 'task_iid_2002.std' : dated[dated.length - 1];
-       expect(pick, '선택할 접속 로그 분석기 로그 파일').to.be.a('string');
-       cy.wrap(pick).as('discFile');
-       cy.wrap($list).contains('.v-list__tile__title', pick).click({ force: true });
-     });
-     cy.wait(1000);
-
-     // 선택이 잘 되었는지 검증코드
-     cy.get('@discFile').then((f) => {
-       cy.get('input[aria-label="로그 파일"]').closest('.v-input').should('contain', f);
-     });
-
-     // tail 토글 ON -> OFF
-     // [2.9.7] tail ON은 실시간(새로 쌓이는 줄만) 표시라 빈 화면 → tail OFF로 파일 전체 내용 검증
-     cy.get('input[aria-label="tail"]').uncheck({ force: true })
-     .should('not.be.checked'); // 실제로 체크가 되었는지 확실히 확인하고 넘어감
-     cy.wait(1000);
-
-     // 검색 버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
-     cy.wait(2000);
-     
-     // 로그 출력 검증코드
-     // 로그 경로(LOGCATCH_TASK_LOGPATH)가 포함된 첫줄 텍스트 확인
-     // [2.9.7] 로그 머리말 형식 변경: 'target … /data/discriminator/data' → 'LOGCATCH_TASK_LOGPATH : [/home/logcatch/proc/discriminator/log]'
-     // cy.contains('.mtk1', /target.*\/home\/logcatch\/data\/discriminator\/data/).should('be.visible');
-     cy.get('@discFile').then((f) => {
-       if (f.endsWith('.std')) {
-         cy.contains('.view-line', /LOGCATCH_TASK_LOGPATH.*\/home\/logcatch\/proc\/discriminator\/log/).should('be.visible');
-       } else {
-         // 일자별 .log 파일: 내용이 1줄 이상 출력되는지 확인
-         cy.get('.view-line').filter((i, el) => el.textContent.trim().length > 0).should('have.length.at.least', 1);
-       }
-     });
-     //--------------------------------------------------
-
-     // 업무유형 - 통계 처리기 
-     //'업무 유형' 클릭하여 콤보박스 열기 -----------------
-     cy.get('input[aria-label="업무 유형"]').click({ force: true });
-     cy.wait(1000);
-
-     // 콤보박스 리스트안에서 '통계 처리기'를 찾아 클릭합니다.
-     cy.get('.v-select-list').filter(':visible').contains('.v-list__tile__title', '통계 처리기').click({ force: true });
-     cy.wait(1000);
-
-     // '로그 파일' 콤보박스을 찾아 클릭합니다.--------
-     cy.get('input[aria-label="로그 파일"]').click({ force: true });
-     cy.wait(1000);
-     
-     // 콤보박스 리스트안에서 'STATISTICS_2501_20260207.log'를 찾아 클릭합니다.
-     //cy.get('.v-select-list').filter(':visible').contains('.v-list__tile__title', 'STATISTICS_2501_20260207.log').click({ force: true });
-     // 'STATISTICS_2501_'로 시작하고 날짜 상관없이 '.log'로 끝나는 항목을 찾아 클릭
-     cy.get('.v-select-list, .v-menu__content').filter(':visible').contains('.v-list__tile__title', /STATISTICS_2501_.*\.log/).click({ force: true });
-     cy.wait(1000);
-
-
-     // tail 토글 ON -> OFF
-     // [2.9.7] tail ON은 실시간(새로 쌓이는 줄만) 표시라 빈 화면 → tail OFF로 파일 전체 내용 검증
-     cy.get('input[aria-label="tail"]').uncheck({ force: true })
-     .should('not.be.checked'); // 실제로 체크가 되었는지 확실히 확인하고 넘어감
-     cy.wait(1000);
-
-     // 검색 버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
-     cy.wait(5000);
-     
-     // 로그 출력 검증코드
-     // 로그 경로(LOGCATCH_TASK_LOGPATH)가 포함된 텍스트 확인
-     //cy.get('.view-line').contains('Today statistics no data. skip').should('be.visible');
-     // 핵심 단어만 뽑아서 정규표현식으로 검증
-     //cy.get('.view-line').contains(/statistics.*no data/).should('be.visible');
-     // 1. 에디터 영역(.view-lines)이 잘 보이는지 확인
-     cy.get('.view-lines').should('be.visible').then(($viewLines) => {
-  
-      // 2. 그 안에 렌더링된 텍스트 전체를 가져옵니다.
-      const logText = $viewLines.text().trim();
-  
-     // 3. 텍스트가 비어있지 않은지(길이가 0보다 큰지) 검증
-      expect(logText.length).to.be.greaterThan(0);
-      cy.wrap($viewLines).find('.view-line').should('have.length.greaterThan', 0);
+     // 선택한 파일의 조회 응답이 올 때까지 기다림 (앞선 다른 조회는 건너뜀)
+     const waitTaskLog = (file, left = 10) => {
+       cy.wait('@taskLog', { timeout: 30000 }).then(({ request, response }) => {
+         const q = new URL(request.url).searchParams;
+         if (q.get('logFileName') !== file || q.get('tailFlag') !== 'false') {
+           if (left <= 0) throw new Error(`「${file}」 조회 요청이 없음 - 마지막 요청: ${q.get('logFileName')} / tail ${q.get('tailFlag')}`);
+           waitTaskLog(file, left - 1);
+           return;
+         }
+         expect(response && response.statusCode, `${file} 조회 응답`).to.eq(200);
        });
-     //--------------------------------------------------
+     };
 
-     // 업무유형 - 규칙 분석기 
-     //'업무 유형' 클릭하여 콤보박스 열기 -----------------
-     cy.get('input[aria-label="업무 유형"]').click({ force: true });
-     cy.wait(1000);
-
-     // 콤보박스 리스트안에서 '규칙 분석기'를 찾아 클릭합니다.
-     cy.get('.v-select-list').filter(':visible').contains('.v-list__tile__title', '규칙 분석기').click({ force: true });
-     cy.wait(1000);
-
-     // '로그 파일' 콤보박스을 찾아 클릭합니다.--------
-     cy.get('input[aria-label="로그 파일"]').click({ force: true });
-     cy.wait(1000);
-     
-     // 콤보박스 리스트안에서 'RULEANALYZER_200320260209.log'를 찾아 클릭합니다.
-     //cy.get('.v-select-list').filter(':visible').contains('.v-list__tile__title', 'RULEANALYZER_200320260209.log').click({ force: true });
-     // 콤보박스 리스트안에서 'RULEANALYZER_2003'로 시작하고 날짜/시간 상관없이 '.log'로 끝나는 항목을 찾아 클릭합니다.
-     // [2.9.7] ① task_iid_2003.std(태스크 로그, LOGPATH 머리말 있음) 우선 ② 없으면 가장 최근 RULEANALYZER_2003*.log
-     cy.get('.v-select-list').filter(':visible').then(($list) => {
-       const titles = [...$list.find('.v-list__tile__title')].map((el) => el.textContent.trim());
-       cy.log(`규칙 분석기 로그 파일 목록: ${titles.join(', ')}`);
-       const dated = titles.filter((t) => /^RULEANALYZER_2003.*\.log$/.test(t)).sort();
-       const pick = titles.includes('task_iid_2003.std') ? 'task_iid_2003.std' : dated[dated.length - 1];
-       expect(pick, '선택할 규칙 분석기 로그 파일').to.be.a('string');
-       cy.wrap(pick).as('ruleFile');
-       cy.wrap($list).contains('.v-list__tile__title', pick).click({ force: true });
-     });
-     cy.wait(1000);
-
-
-     // tail 토글 ON -> OFF
-     // [2.9.7] tail ON은 실시간(새로 쌓이는 줄만) 표시라 빈 화면 → tail OFF로 파일 전체 내용 검증
-     cy.get('input[aria-label="tail"]').uncheck({ force: true })
-     .should('not.be.checked'); // 실제로 체크가 되었는지 확실히 확인하고 넘어감
-     cy.wait(1000);
-
-     // 검색 버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
-     cy.wait(2000);
-     
-     // 로그 출력 검증코드
-     // 로그 경로(LOGCATCH_TASK_LOGPATH)가 포함된 첫줄 텍스트 확인
-     // [2.9.7] 로그 머리말 형식 변경: 'target … /data/ruleanalyzer/data' → 'LOGCATCH_TASK_LOGPATH : [/home/logcatch/proc/ruleanalyzer/log]'
-     // cy.contains('.mtk1', /target.*\/home\/logcatch\/data\/ruleanalyzer\/data/).should('be.visible');
-     cy.get('@ruleFile').then((f) => {
-       if (f.endsWith('.std')) {
-         cy.contains('.view-line', /LOGCATCH_TASK_LOGPATH.*\/home\/logcatch\/proc\/ruleanalyzer\/log/).should('be.visible');
-       } else {
-         cy.get('.view-line').filter((i, el) => el.textContent.trim().length > 0).should('have.length.at.least', 1);
-       }
-     });
-
-      //--------------------------------------------------
-
-     // 업무유형 - 로그 수집기 & tail OFF
-     //'업무 유형' 클릭하여 콤보박스 열기 -----------------
-     cy.get('input[aria-label="업무 유형"]').click({ force: true });
-     cy.wait(1000);
-
-     // 콤보박스 리스트안에서 '로그 수집기'를 찾아 클릭합니다.
-     cy.get('.v-select-list').filter(':visible').contains('.v-list__tile__title', '로그 수집기').click({ force: true });
-     cy.wait(1000);
-
-     // '로그 파일' 콤보박스을 찾아 클릭합니다.--------
-     cy.get('input[aria-label="로그 파일"]').click({ force: true });
-     cy.wait(1000);
-     
-     // 콤보박스 리스트안에서 '/SQLPARSER_2001_********.log/'를 찾아 클릭합니다.
-     // [2.9.7] 목록 앞쪽은 SQLPARSER_2001_ParsingException_/ParsingTimeout_ 파일이고, 날짜만 붙은 파일은 아래쪽에 있어
-     //   아직 그려지지 않을 수 있음 → 메뉴를 스크롤하며 목록을 모은 뒤 가장 최근 SQLPARSER_2001_YYYYMMDD.log 선택
-     const SQLP = /^SQLPARSER_2001_\d{8}\.log$/;
-     const collectSqlparser = (attempt = 0, prevCount = -1) => {
+     // 로그 파일 선택 : prefer(있으면 우선) → 없으면 목록을 끝까지 내려 pattern 에 맞는 가장 최근 날짜 파일
+     const fileDate = (f) => (f.match(/(\d{8})\.log$/) || [])[1] || '';
+     const pickLogFile = ({ prefer, pattern }, attempt = 0, prevCount = -1) => {
        cy.get('.menuable__content__active').filter(':visible').last().then(($menu) => {
          const titles = [...$menu.find('.v-list__tile__title')].map((el) => el.textContent.trim());
-         const hits = titles.filter((t) => SQLP.test(t)).sort();
-         // [2026-11-16] ParsingException/Timeout 파일이 날마다 늘어 10번 스크롤로는 끝까지 못 감 → 목록이 더 늘지 않을 때까지(최대 60번) 내림
-         const done = titles.length === prevCount || attempt >= 60;
-         if (hits.length && done) {
-           const pick = hits[hits.length - 1];
-           cy.log(`SQLPARSER 로그 파일 선택: ${pick} (후보 ${hits.length}개 / 목록 ${titles.length}개)`);
-           cy.wrap(pick).as('sqlpFile');
-           cy.wrap($menu).contains('.v-list__tile__title', pick).click({ force: true });
+         const hits = titles.filter((f) => pattern.test(f)).sort((x, y) => fileDate(x).localeCompare(fileDate(y)));
+         // 파일이 날마다 늘어 한 번에 다 그려지지 않음 → 목록이 더 늘지 않을 때까지(최대 60번) 내림
+         const done = (attempt >= 3 && titles.length === prevCount) || attempt >= 60;
+         const pick = prefer && titles.includes(prefer) ? prefer : (done ? hits[hits.length - 1] : undefined);
+         if (pick) {
+           cy.log(`📄 로그 파일 선택: ${pick} (후보 ${hits.length}개 / 목록 ${titles.length}개)`);
+           cy.wrap(pick, { log: false }).as('logFile');
+           cy.wrap($menu.find('.v-list__tile__title').filter((n, el) => el.textContent.trim() === pick).first()).click({ force: true });
          } else if (!done) {
-           $menu[0].scrollTop = $menu[0].scrollHeight;   // 끝까지 내려 다음 항목 렌더링
+           $menu[0].scrollTop = $menu[0].scrollHeight;
            cy.wait(500);
-           collectSqlparser(attempt + 1, titles.length);
+           pickLogFile({ prefer, pattern }, attempt + 1, titles.length);
          } else {
-           throw new Error(`SQLPARSER_2001_YYYYMMDD.log 파일 없음 (목록 ${titles.length}개, 끝까지 확인) - 마지막 10개: ${titles.slice(-10).join(', ')}`);
+           throw new Error(`로그 파일 없음 (${prefer || ''} ${pattern}) - 목록 ${titles.length}개, 마지막 10개: ${titles.slice(-10).join(', ')}`);
          }
        });
      };
-     collectSqlparser();
-     cy.wait(1000);
 
-     // 선택이 잘 되었는지 검증코드
-     //cy.get('input[aria-label="로그 파일"]').closest('.v-input').should('contain', /SQLPARSER_2001_\d{8}\.log/);
+     const lineText = (el) => el.textContent.replace(/\u00a0/g, ' ').trim();
+     const checkLogView = ({ type, prefer, pattern, proc }) => {
+       cy.log(`--- 로그 뷰 : ${type} ---`);
+       cy.get('input[aria-label="업무 유형"]').click({ force: true });
+       cy.wait(1000);
+       cy.get('.v-select-list').filter(':visible').contains('.v-list__tile__title', type).click({ force: true });
+       cy.get('input[aria-label="업무 유형"]').closest('.v-input').should('contain', type);
+       cy.wait(1000); // 업무 유형에 맞는 파일 목록으로 바뀔 때까지
 
-     // tail 토글 ON -> OFF
-     cy.get('input[aria-label="tail"]').uncheck({ force: true }) // 체크 해제 실행
-     .should('not.be.checked'); // 실제로 체크가 해제되었는지(OFF) 확인
-     cy.wait(1000);
+       cy.get('input[aria-label="로그 파일"]').click({ force: true });
+       cy.wait(1000);
+       pickLogFile({ prefer, pattern });
+       cy.wait(500);
 
-     // 검색 버튼 클릭 
-     cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
-     cy.wait(2000);
-     
-     // 로그 출력 검증코드
-     // [2.9.14] 최신 날짜 파일은 첫 화면 내용이 날마다 달라 고정 문구로 확인 불가 (에디터는 화면에 보이는 줄만 렌더링)
-     //   → ① 출력 결과 제목이 선택한 파일인지 ② 파일 날짜와 같은 날짜의 로그 줄(일시 [스레드] [레벨])이 출력되는지 확인
-     // cy.contains('.mtk1', 'Currently in standby mode').should('be.visible');
-     cy.get('@sqlpFile').then((f) => {
-       const [, y, m, d] = f.match(/_(\d{4})(\d{2})(\d{2})\.log$/);
-       const logLine = new RegExp(`^\\s*${y}-${m}-${d}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d+\\s*\\[.+?\\]\\s*\\[(TRACE|DEBUG|INFO|WARN|ERROR)\\s*\\]`);
-       cy.contains(new RegExp(`대상 로그 출력 결과\\s*:\\s*${f.replace('.', '\\.')}`)).should('be.visible');
-       cy.get('.view-line').should(($lines) => {
-         const hit = [...$lines].filter((el) => logLine.test(el.textContent));
-         expect(hit.length, `${f} 로그 줄 출력 수`).to.be.greaterThan(0);
+       cy.get('input[aria-label="tail"]').uncheck({ force: true });
+       cy.get('input[aria-label="tail"]').should('not.be.checked');
+       cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+
+       cy.get('@logFile').then((f) => {
+         waitTaskLog(f);
+         cy.contains(new RegExp(`대상 로그 출력 결과\\s*:\\s*${f.replace(/\./g, '\\.')}`)).should('be.visible');
+         if (f.endsWith('.std')) {
+           // 머리말 : LOGCATCH_TASK_LOGPATH : [/home/logcatch/proc/<모듈>/log]
+           cy.contains('.view-line', new RegExp(`LOGCATCH_TASK_LOGPATH.*/home/logcatch/proc/${proc}/log`)).should('be.visible');
+           return;
+         }
+         const day = fileDate(f).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3');
+         cy.get('.view-line').should(($lines) => {
+           const texts = [...$lines].map(lineText).filter(Boolean);
+           expect(texts.length, `${f} 출력된 로그 줄 수`).to.be.greaterThan(0);
+           const days = [...new Set(texts.map((s) => (s.match(/^(\d{4}-\d{2}-\d{2})\s+\d{2}:\d{2}:\d{2}/) || [])[1]).filter(Boolean))];
+           expect(days, `${f} 로그 줄 날짜 = 파일 날짜`).to.deep.eq([day]);
+         });
        });
-     });
+       cy.log(`✅ 로그 뷰 : ${type} 확인 완료`);
+     };
+
+     // ---------- 검색 기간 시작일 : 가장 가까운 지난 2월 1일 ----------
+     // [12-17] 연도를 안 골라 1월에는 시작일이 종료일보다 뒤(그해 2월)가 되던 것 → 1월이면 지난해 2월 1일
+     const startYear = today.getMonth() === 0 ? year - 1 : year;
+     dateInputs().eq(0).find('.material-icons').contains('event').click({ force: true });
+     cy.wait(1000);
+     // 상단 제목(「2026년 12월」)을 눌러 월 선택 모드로 바꿈
+     cy.get('.menuable__content__active').find('.v-date-picker-header__value button').click({ force: true });
+     cy.wait(500);
+     const goYear = (left = 5) => {
+       cy.get('.menuable__content__active').find('.v-date-picker-header').filter(':visible').first().then(($h) => {
+         const shownYear = Number((($h.find('.v-date-picker-header__value').text().match(/\d{4}/g) || []).pop()));
+         if (shownYear === startYear) return;
+         if (left <= 0 || !shownYear || shownYear < startYear) throw new Error(`달력 연도 이동 실패 - 표시 ${shownYear} / 목표 ${startYear}`);
+         cy.wrap($h.find('button.v-btn').first()).click({ force: true }); // 이전 해
+         cy.wait(700);
+         goYear(left - 1);
+       });
+     };
+     goYear();
+     cy.get('.v-date-picker-table--month').filter(':visible').find('.v-btn__content').filter((n, el) => el.textContent.trim() === '2월').first().click({ force: true });
+     cy.wait(500);
+     cy.get('.v-date-picker-table--date').filter(':visible').find('.v-btn__content').filter((n, el) => /^1일?$/.test(el.textContent.trim())).first().closest('.v-btn').click({ force: true });
+     cy.get('body').type('{esc}');
+     dateInputs().eq(0).find('input').first().should(($i) => expect(String($i.val()), '검색 시작일').to.include(`${startYear}-02-01`));
+     cy.log('✅ 시작 날짜 지정 성공');
+
+     // ---------- 업무 유형별 로그 확인 ----------
+     const SQLP = /^SQLPARSER_2001_\d{8}\.log$/; // SQLPARSER_2001_ParsingException_ · ParsingTimeout_ 파일은 제외
+     checkLogView({ type: '로그 수집기', prefer: 'task_iid_2001.std', pattern: SQLP, proc: 'logcollector' });
+     checkLogView({ type: '접속 로그 분석기', prefer: 'task_iid_2002.std', pattern: /^DISCRIMINATOR_2002.*\d{8}\.log$/, proc: 'discriminator' });
+     checkLogView({ type: '통계 처리기', pattern: /^STATISTICS_2501_\d{8}\.log$/ });
+     checkLogView({ type: '규칙 분석기', prefer: 'task_iid_2003.std', pattern: /^RULEANALYZER_2003.*\d{8}\.log$/, proc: 'ruleanalyzer' });
+     checkLogView({ type: '로그 수집기', pattern: SQLP });
 
       // tail 토글 OFF-> ON
      cy.get('input[aria-label="tail"]').check({ force: true })
