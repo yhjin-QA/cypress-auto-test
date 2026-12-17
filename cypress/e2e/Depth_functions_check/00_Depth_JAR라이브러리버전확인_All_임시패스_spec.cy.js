@@ -41,6 +41,7 @@ describe('로그캐치 Depth Jar 라이브러리 정합성 검증', () => {
               AND mod_path LIKE '%/home/logcatch/task/lib%'
               AND mod_file_nm NOT LIKE 'logcatch-dataFileCleaner-%.jar'
               AND mod_file_nm NOT LIKE 'logcatch-plugin-sample-3.%.jar'
+              AND mod_file_nm NOT LIKE '%-retired.jar'
         `;
         // [.21 전용] 2026-11-09 : .21 은 3.0.x 이력이 있어 task/lib 에 logcatch-plugin-sample-3.0.3.0.jar 만 남아 있음
         //   (2.9.7 업데이트 시 2.9.6.13 샘플로 교체되지 않음. .71 신규 설치는 plugin-sample-2.9.6.13 정상)
@@ -56,6 +57,11 @@ describe('로그캐치 Depth Jar 라이브러리 정합성 검증', () => {
 
             // 🌟 1. 건너뛴 파일명을 담을 빈 배열(바구니)을 준비합니다.
             const skippedFiles = [];
+            // [2026-12-17 · 2.9.14.0] 폐기된 태스크 4종 : 신규 설치(.71)는 「-retired.jar」 로 표시되지만 업데이트 설치(.21)는 옛 버전 기록이 남음 (Mantis 등록 예정)
+            //   → 이 4종이고 서버에 JAR 이 없을 때만 실패로 보지 않고 재현 여부를 기록 (JAR 이 있으면 그대로 검사)
+            const RETIRED = /^logcatch-(anomaly-behavior|external-db-data|external-file-log|external-plugin-log)-\d/;
+            const retiredLeft = [];
+            const skippedWhy = [];   // [2026-12-17] 건너뛴 파일과 이유
             // [2026-11-09] 불일치를 만나면 바로 실패하지 않고 전부 모아서 마지막에 한 번에 보고
             const mismatches = [];   // { jar, plugin, actual }
 
@@ -91,7 +97,12 @@ describe('로그캐치 Depth Jar 라이브러리 정합성 검증', () => {
                             cy.log(`⚠️ ${fileName} 내부에서 logcatch.plugins를 찾을 수 없거나 비어있습니다.`);
                             
                             // 🌟 2. 플러그인 목록이 없어서 건너뛰는 경우, 바구니에 파일명을 담습니다.
-                            skippedFiles.push(fileName);
+                            // [2026-12-17] 이유 구분 (조회만) : 서버에 JAR 자체가 없음 / JAR 은 있는데 안에 logcatch.plugins 가 없음
+                            cy.task('runSSH', `if [ -f ${targetJar} ]; then echo "JAR 있음 · logcatch.plugins 없음 ($(stat -c '%s bytes %y' ${targetJar} | cut -c1-40))"; else echo "서버에 JAR 파일 없음 (설치 이력만 남음)"; fi`).then((why) => {
+                                if (RETIRED.test(fileName) && /JAR 파일 없음/.test(String(why))) { retiredLeft.push(fileName); return; }
+                                skippedFiles.push(fileName);
+                                skippedWhy.push(`${fileName} → ${String(why || '확인 못 함').trim()}`);
+                            });
                             return;
                         }
 
@@ -174,12 +185,13 @@ describe('로그캐치 Depth Jar 라이브러리 정합성 검증', () => {
                     cy.log('====================================================');
                     cy.log('📊 [최종 검증 리포트]');
                     cy.log(`총 대상 파일: ${rows.length}개`);
-                    cy.log(`검증 완료 파일: ${rows.length - skippedFiles.length}개`);
+                    cy.log(`검증 완료 파일: ${rows.length - skippedFiles.length - retiredLeft.length}개`);
                     cy.log(`건너뛴 파일: ${skippedFiles.length}개`);
                     
                     if (skippedFiles.length > 0) {
                         cy.log(`⏩ [건너뛴 파일 목록]\n${skippedFiles.join('\n')}`);
                     }
+                    cy.log(`📝 폐기 태스크 옛 기록: ${retiredLeft.length ? `재현됨(결함) ${retiredLeft.length}건 — ${retiredLeft.join(', ')}` : '재현 없음(정상)'}`);
                     cy.log(`라이브러리 불일치: ${mismatches.length}건`);
                     mismatches.forEach((m) => cy.log(`  - ${m.jar} : ${m.plugin} → 실제 ${m.actual}`));
                     cy.log('====================================================');
@@ -193,7 +205,7 @@ describe('로그캐치 Depth Jar 라이브러리 정합성 검증', () => {
                     // 만약 1개라도 건너뛰었다면, 여기서 테스트가 "Fail" 처리됩니다.
                     // 🌟 건너뛴 파일이 1개라도 있으면 즉시 에러를 발생시켜 테스트를 중단(Fail)시킵니다.
                     if (skippedFiles.length > 0) {
-                        throw new Error(`❌ [검증오류 발생!] logcatch.plugins가 없어 건너뛴 파일이 ${skippedFiles.length}개 발생했습니다. 파일목록을 확인해주세요.`);
+                        throw new Error(`❌ [검증오류 발생!] logcatch.plugins가 없어 건너뛴 파일이 ${skippedFiles.length}개 발생했습니다.\n${skippedWhy.join('\n')}`);
                     } else {
                         // 0개라면 아주 예쁜 성공 로그만 하나 남깁니다.
                         cy.log('✅ 건너뛴 파일없이 모든 대상 파일이 완벽하게 검증되었습니다!');

@@ -786,6 +786,23 @@ cy.get('@savedCount').then((uiCount) => {
 // 🌟 3. 보고서 화면 개인정보사용량 데이터 추출 및 동적 일괄 검증
 // ============================================================
 // 1. 앞에서 저장해 둔 동적 차트 데이터 객체를 꺼내옵니다.
+// [2026-12-17] 「개인정보 사용 현황」 표는 유형이 10개를 넘으면 다음 페이지로 이어짐 (12/16 : 주소 2건이 3페이지) 
+//   → 다음 제목 「이상행위 소명 대상 현황」 이 나올 때까지 페이지를 넘기며 표 글자를 모음 (iframe within 안에서 사용)
+const readUsageTable = (acc = '', left = 5) => cy.root().invoke('text').then((raw) => {
+    const clean = raw.replace(/\s+/g, ' ');
+    const st = clean.indexOf('개인정보 사용 현황');
+    if (!acc) expect(st >= 0, '보고서 2페이지 "개인정보 사용 현황" 표 존재').to.be.true;
+    const part = st >= 0 ? clean.slice(st) : clean;
+    const en = part.indexOf('이상행위 소명 대상 현황');
+    const text = `${acc} ${en >= 0 ? part.slice(0, en) : part}`;
+    if (en >= 0 || left <= 0) return cy.wrap(text, { log: false });
+    cy.log('➡️ 표가 다음 페이지로 이어지는지 확인합니다.');
+    cy.get('input.btnNEXT[title="한 페이지 다음으로 이동"]').click({ force: true });
+    cy.wait(2000);
+    cy.root().should(($b) => expect($b.text().replace(/\s+/g, ' ') !== clean, '다음 페이지로 바뀜').to.eq(true));
+    return readUsageTable(text, left - 1);
+});
+
 cy.get('@dynamicChartData').then((chartData) => {
     
     // 오즈 뷰어 iframe 진입 (기존 코드와 동일)
@@ -797,7 +814,7 @@ cy.get('@dynamicChartData').then((chartData) => {
           cy.log('🔎 보고서 내부 텍스트를 분석하여 항목별로 데이터를 검증합니다.');
 
           // iframe 내의 전체 텍스트를 가져와서 공백을 정리합니다.
-          cy.root().invoke('text').then((bodyText) => {
+          readUsageTable().then((bodyText) => {
               const cleanText = bodyText.replace(/\s+/g, ' ');
 
               // 2. Object.keys()를 이용해 저장된 데이터의 항목 이름(Key)들을 하나씩 순회합니다.
@@ -811,7 +828,7 @@ cy.get('@dynamicChartData').then((chartData) => {
                   // =====================================================
                   let searchName = typeName;
                   if (typeName === '조합등록번호') {
-                      searchName = '조합주민번호';
+                      searchName = /조합주민번호/.test(cleanText) ? '조합주민번호' : typeName; // [2026-12-17] 2.9.14.0 보고서는 「조합등록번호」 로 표시
                       cy.log(`⚠️ [예외 처리] 차트 명칭 "${typeName}" -> 보고서 명칭 "${searchName}" 매핑`);
                   }
                   

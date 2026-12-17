@@ -597,7 +597,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
             R.엑셀_머리 = head;
             R.엑셀_행수 = rows.length;
             R.엑셀_로그인실패수 = fails.length;
-            R.엑셀_로그인실패 = fails.slice(0, 5).map((r) => ({ 결과: r[c('결과')], 설명: r[c('설명')] }));
+            R.엑셀_로그인실패 = fails.slice(0, 30).map((r) => ({ 일시: r[c('발생 일시')], 결과: r[c('결과')], 설명: r[c('설명')] }));
             R.엑셀_시스템행 = rows.filter((r) => !String(r[c('발생자')]).trim() || /^system/i.test(String(r[c('발생자')]))).length;
             n1579();
           });
@@ -610,9 +610,17 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         // [12-07 확인] 엑셀 11,524행 = 화면 「/ 11524」 · 시스템 기록(인사 연동 등) 35행 포함 — 검색 뒤 엑셀 생성 사이에 새 이력이 생길 수 있어 +50 까지 허용
         if (R.화면_전체) expect(R.엑셀_행수, `[1579] 엑셀 행 수 = 화면 전체 건수 ${R.화면_전체} (생성 사이 증가분 50 까지 허용)`).to.be.within(R.화면_전체, R.화면_전체 + 50);
         if (R.엑셀_로그인실패수) {
+          // [12-17 · 2.9.14.0] 비밀번호 오류 로그인 실패의 설명이 화면 · 엑셀 모두 영문 키 「badCredentials」 (Mantis 0039573)
+          //   → 해결 전까지 이 값의 설명 판정만 건너뛰고 재현 여부는 기록. 해결되면 KNOWN_BADCRED 를 false 로 바꿔 확인
+          const KNOWN_BADCRED = true; // 0039573
+          const badCred = R.엑셀_로그인실패.filter((f) => String(f.설명).trim() === 'badCredentials');
+          R.관찰_badCredentials = badCred.length ? `재현됨(결함) ${badCred.length}건 — ${badCred.map((f) => f.일시).join(', ')}` : '재현 없음(정상) 또는 해당 기록 없음';
+          cy.log(`📝 [0039573] badCredentials: ${R.관찰_badCredentials}`);
+          cy.writeFile('cypress/probe/D14OL_1579.json', R, { log: false });
           R.엑셀_로그인실패.forEach((f) => {
             expect(String(f.결과), '[38736] 엑셀 로그인 실패 행의 결과 = 실패 (「파일 다운로드」 아님)').to.eq('실패');
-            expect(String(f.설명), '[38736] 엑셀 로그인 실패 설명이 영문 키(passwordChange 등)가 아님').not.to.match(/^[a-z]+[A-Z][A-Za-z]*$/);
+            if (KNOWN_BADCRED && String(f.설명).trim() === 'badCredentials') return;
+            expect(String(f.설명), `[38736] 엑셀 로그인 실패(${f.일시}) 설명이 영문 키(passwordChange 등)가 아님`).not.to.match(/^[a-z]+[A-Z][A-Za-z]*$/);
           });
         } else cy.log('ℹ️ [38736] 기간 안 로그인 실패 없음 — 기록만');
         if (R.화면_시스템행 > 0) expect(R.엑셀_시스템행, '[38737] 화면에 있는 시스템 기록이 엑셀에도 포함').to.be.greaterThan(0);

@@ -581,6 +581,23 @@ cy.wait(1000);
 // 🌟 3. 보고서 3페이지 데이터 일괄 검증 (2번 차트 & 3번 차트 통합)
 // ============================================================
 // 1. 2번 차트와 3번 차트 데이터를 연속으로 꺼내옵니다. (콜백 중첩)
+// [2026-12-17] 「개인정보 사용 현황」 표는 유형이 10개를 넘으면 다음 페이지로 이어짐 (12/16 : 주소 2건이 3페이지) 
+//   → 다음 제목 「이상행위 소명 대상 현황」 이 나올 때까지 페이지를 넘기며 표 글자를 모음 (iframe within 안에서 사용)
+const readUsageTable = (acc = '', left = 5) => cy.root().invoke('text').then((raw) => {
+    const clean = raw.replace(/\s+/g, ' ');
+    const st = clean.indexOf('개인정보 사용 현황');
+    if (!acc) expect(st >= 0, '보고서 2페이지 "개인정보 사용 현황" 표 존재').to.be.true;
+    const part = st >= 0 ? clean.slice(st) : clean;
+    const en = part.indexOf('이상행위 소명 대상 현황');
+    const text = `${acc} ${en >= 0 ? part.slice(0, en) : part}`;
+    if (en >= 0 || left <= 0) return cy.wrap(text, { log: false });
+    cy.log('➡️ 표가 다음 페이지로 이어지는지 확인합니다.');
+    cy.get('input.btnNEXT[title="한 페이지 다음으로 이동"]').click({ force: true });
+    cy.wait(2000);
+    cy.root().should(($b) => expect($b.text().replace(/\s+/g, ' ') !== clean, '다음 페이지로 바뀜').to.eq(true));
+    return readUsageTable(text, left - 1);
+});
+
 cy.get('@dynamicChartData2').then((chartData2) => {
     cy.get('@dynamicChartData3').then((chartData3) => {
         
@@ -599,25 +616,22 @@ cy.get('@dynamicChartData2').then((chartData2) => {
 
               cy.log('🔎 2페이지 "개인정보 사용 현황" 표의 이번 달 사용량 합계를 계산합니다.');
 
-              cy.root().invoke('text').then((bodyText) => {
+              readUsageTable().then((bodyText) => {
                   const cleanText = bodyText.replace(/\s+/g, ' ');
 
                   // ---------------------------------------------------
                   // 🎯 [검증] 3번째 차트 (업무시스템별 현황) 합계 vs 보고서 개인정보 사용 현황 이번 달 합계
                   // ---------------------------------------------------
-                  // "개인정보 사용 현황" 제목 이후 영역만 잘라서 사용 (위쪽 접속기록 현황 표 제외)
-                  const startIdx = cleanText.indexOf('개인정보 사용 현황');
-                  // [수정] 위치 숫자 대신 "찾았는지 여부"로 표시
-                  expect(startIdx >= 0, '보고서 2페이지 "개인정보 사용 현황" 표 존재').to.be.true;
-                  const section = cleanText.slice(startIdx);
-
-                  const rows = [...section.matchAll(/([0-9,]+)\s*건\s+([0-9,]+)\s*건/g)];
+                  // 유형 이름별로 한 번만 셈 (페이지를 넘길 때 같은 행이 다시 읽혀도 중복 합산 안 함)
+                  const byType = {};
+                  [...cleanText.matchAll(/(\S+)\s+([0-9,]+)\s*건\s+([0-9,]+)\s*건/g)].forEach((m) => { byType[m[1]] = m; });
+                  const rows = Object.values(byType);
                   // [수정] 읽은 행 수를 로그로 명확히 표시
                   cy.log(`📋 개인정보 사용 현황 표: ${rows.length}개 유형 행 읽음`);
                   expect(rows.length, '개인정보 사용 현황 행 수(1개 이상)').to.be.greaterThan(0);
 
                   const reportMonthSum = rows.reduce(
-                      (sum, m) => sum + parseInt(m[2].replace(/,/g, ''), 10), 0
+                      (sum, m) => sum + parseInt(m[3].replace(/,/g, ''), 10), 0
                   );
 
                   // 차트 3번 값 합계 (업무시스템 1개 선택이므로 보통 1개 항목)
@@ -627,6 +641,21 @@ cy.get('@dynamicChartData2').then((chartData2) => {
                   expect(chartSum, '현황 차트 vs 보고서 개인정보 사용 현황 이번 달 합계').to.equal(reportMonthSum);
 
                   cy.log('🎉 [최종 통과] 현황 업무시스템별 개인정보 사용량 = 보고서 2페이지 이번 달 사용량 합계 일치!');
+
+                  // [관찰 2026-12-17 · 2.9.14.0] 등록된 결함 2건 — 실패시키지 않고 재현 여부만 기록. 해결되면 확인 조건으로 바꿈
+                  //   0039578 : 개인정보 유형에 「null data」 행 / 0039577 : 「업무 시스템 현황」 개인정보 사용량에 접속기록 건수가 표시됨
+                  cy.log(`📝 [0039578] 「null data」 행: ${/null data/.test(cleanText) ? '재현됨(결함)' : '재현 없음(정상)'}`);
+                  //   0039577 은 0039509(해결 버전 2.9.15.0)와 같은 원인 — 값이 사용량으로 바뀌거나, 칸 이름이 건수 쪽으로 바뀌면 정상으로 봄
+                  cy.root().invoke('text').then((pageText) => {
+                      const page = pageText.replace(/\s+/g, ' ');
+                      const at = page.indexOf('업무 시스템 현황');
+                      const table = at >= 0 ? page.slice(at) : '';
+                      const m = table.match(/리눅스_VIP고객\s+([0-9,]+)\s*건/);
+                      if (!m) { cy.log('📝 [0039577 · 0039509] 업무 시스템 현황 표를 찾지 못함 — 화면 확인 필요'); return; }
+                      const v = parseInt(m[1].replace(/,/g, ''), 10);
+                      const sameName = /개인정보 사용량/.test(table.slice(0, m.index));
+                      cy.log(`📝 [0039577 · 0039509] 칸 이름 「개인정보 사용량」 ${sameName ? '그대로' : '바뀜'} · ${v}건 / 현황 ${chartSum}건 → ${sameName && v !== chartSum ? '재현됨(결함)' : '재현 없음(정상)'}`);
+                  });
               });
           });
     });
