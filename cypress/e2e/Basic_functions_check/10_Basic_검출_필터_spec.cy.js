@@ -98,11 +98,11 @@ const readState = ($p) => {
   // [12-16 · 2.9.12.0~] 변경 이력이 0건이면 변경 이력 표가 아예 그려지지 않음 (12-15 · 12-16 .21 특정 SQL 제외 탭) → 0건으로 봄
   if (!histTb && listTb) {
     const lt = pg.length ? pg[0] : rows(listTb).length;
-    return { listMissing, histMissing: true, label: Number((lab.match(/\((\d+)\)/) || [])[1] || 0), listTotal: rows(listTb).length ? lt : 0, histTotal: 0, listHead: head(listTb), histHead: [], list: rows(listTb), hist: [] };
+    return { listMissing, histMissing: true, label: Number((lab.match(/\((\d+)\)/) || [])[1]), listTotal: rows(listTb).length ? lt : 0, histTotal: 0, listHead: head(listTb), histHead: [], list: rows(listTb), hist: [] };
   }
   if (listMissing) {
     // [12-16] 목록 · 변경 이력 표가 둘 다 없으면 (둘 다 0건) 변경 이력도 0건으로 봄
-    return { listMissing, histMissing: !histTb, label: Number((lab.match(/\((\d+)\)/) || [])[1] || 0), listTotal: 0, histTotal: histTb ? pg[pg.length - 1] : 0, listHead: [], histHead: head(histTb), list: [], hist: rows(histTb) };
+    return { listMissing, histMissing: !histTb, label: Number((lab.match(/\((\d+)\)/) || [])[1]), listTotal: 0, histTotal: histTb ? pg[pg.length - 1] : 0, listHead: [], histHead: head(histTb), list: [], hist: rows(histTb) };
   }
   if (histTb && tbs.indexOf(histTb) === 0) tbs.reverse();
   const listEmpty = rows(tbs[0]).length === 0;
@@ -122,7 +122,8 @@ const readState = ($p) => {
 // [12-01] 「등록 필터 상세 보기」 · 「변경 이력」 은 구역마다 접기 화살표가 있고, 접힘 상태가 남아 다음 실행에도 접힌 채 열림 (Auto-PC · 로컬 모두 확인)
 //   → 구역(제목 1개만 품는 가장 큰 상자)마다 내용이 없으면 그 구역 화살표를 눌러 펼침 · 펼쳐져 있으면 누르지 않음
 //   등록 필터 상세 보기 내용 = 「필터 목록」 글자 · 변경 이력 내용 = 머리 「발생 일시」 표 (누른 기록은 B10F_관찰 「펼침_탭_구역」)
-const hasHist = (el) => [...el.querySelectorAll('table.v-datatable')].some((tb) => /^발생 일시/.test(t(tb.querySelector('thead th') || document.createElement('i'))));
+// [12-17] 머리 글자 앞에 정렬 아이콘 글자(「arrow_upward 발생 일시」)가 붙어 늘 「표 없음」 으로 보던 것 → 아이콘 글자를 빼고 비교
+const hasHist = (el) => [...el.querySelectorAll('table.v-datatable')].some((tb) => /^발생 일시/.test(t(tb.querySelector('thead th')).replace(/arrow_(upward|downward)/g, '').trim()));
 const SECTIONS = [
   { name: '등록 필터 상세 보기', filled: (c) => /필터 목록/.test(t(c)) },
   { name: '변경 이력', filled: (c) => hasHist(c) },
@@ -136,28 +137,53 @@ const sectionCard = (p, name) => {
 };
 // [12-10] Auto-PC 에서 변경 이력이 늦게 그려지는 사이 「접힘」으로 보고 화살표를 눌러 오히려 접어 버림 → 변경 이력 머리 [] 실패
 //   → 누르기 전 8초까지 기다리고, 누른 뒤에도 안 채워지면(잘못 접은 경우) 한 번 더 눌러 되돌림 (구역마다 최대 2번)
-const ensureOpen = (tab, n = 0, clicks = 0) => pane(tab).then(($p) => {
+// [12-17 · 2.9.14.0] GitHub 에서 등록은 됐는데(서버에 값 남음) 「등록 필터 상세 보기」 내용이 20초 넘게 안 보여 0건으로 잘못 읽음
+//   → 안 보이면 그 구역으로 스크롤하며 기다림 → 그래도 없으면 화면을 한 번 다시 엶 · 「안 보임」 과 「0건」 을 구분 (0건이면 「필터 목록 (0)」 이나 빈 표가 보임)
+const arrowOf = (c) => (c ? [...c.querySelectorAll('i, .v-icon')].find((i) => /^(keyboard_arrow_(down|up)|expand_(more|less))$/.test(t(i))) : null);
+const isOpenArrow = (i) => !!i && /^(keyboard_arrow_down|expand_more)$/.test(t(i));
+const LIST_SEC = SECTIONS[0].name;
+const listShown = (p) => [...p.querySelectorAll('label')].some((e) => /^필터 목록/.test(t(e)))
+  || [...p.querySelectorAll('table.v-datatable')].some((tb) => { const th = tb.querySelector('thead th'); return !!th && !/^발생 일시/.test(t(th).replace(/arrow_(upward|downward)/g, '').trim()); });
+const listArrow = (p) => { const i = arrowOf(sectionCard(p, LIST_SEC)); return i ? t(i) : '없음'; };
+const ensureOpen = (tab, n = 0, clicks = 0, reopened = false) => pane(tab).then(($p) => {
   const p = $p[0];
-  const closed = SECTIONS.filter((S) => { const c = sectionCard(p, S.name); return c && !S.filled(c); });
+  const closed = SECTIONS.filter((S) => { const c = sectionCard(p, S.name); return c && !S.filled(c) && !(S.name === LIST_SEC && listShown(p)); });
   if (!closed.length) return;
-  if (n < 8) { cy.wait(1000, { log: false }); ensureOpen(tab, n + 1, clicks); return; }
-  if (clicks >= 2) return;
-  closed.forEach((S) => {
-    const c = sectionCard(p, S.name);
-    const icon = [...c.querySelectorAll('i, .v-icon')].find((i) => /^(keyboard_arrow_(down|up)|expand_(more|less))$/.test(t(i)));
-    // [12-16] 펼친 상태 화살표는 「⌄ keyboard_arrow_down」 · 접힌 상태는 「keyboard_arrow_up」 (사용자 정의 확정처리 화면 등과 같음)
-    //   2.9.12.0~ 0건이면 표가 아예 안 그려져 「펼쳐 있는데 비어 있음」 을 접힘으로 잘못 보고 눌러 접어 버림 (GitHub 12-16 : 특정 SQL · 사용자 IP 탭 실패)
-    //   → 펼친 화살표(down · expand_more)면 누르지 않음
-    if (icon && /^(keyboard_arrow_down|expand_more)$/.test(t(icon))) { note(`펼침_${tab.label}_${S.name}`, '펼쳐 있음 (0건이라 표 없음) — 누르지 않음'); return; }
-    note(`펼침_${tab.label}_${S.name}`, icon ? `접혀 있어 ${t(icon)} 클릭` : '접혀 있으나 화살표 못 찾음 — 제목 클릭');
-    cy.wrap(icon || c.querySelector('.c-headline')).scrollIntoView().click({ force: true });
-    cy.wait(1500);
-  });
-  ensureOpen(tab, 5, clicks + 1);
+  if (n < 8) {
+    if (n === 1 || n === 5) cy.wrap(sectionCard(p, closed[0].name), { log: false }).scrollIntoView({ log: false, ensureScrollable: false });
+    cy.wait(1000, { log: false });
+    ensureOpen(tab, n + 1, clicks, reopened);
+    return;
+  }
+  // [12-16] 펼친 화살표(down · expand_more)면 누르지 않음 (누르면 오히려 접힘)
+  const toClick = closed.filter((S) => !isOpenArrow(arrowOf(sectionCard(p, S.name))));
+  if (toClick.length && clicks < 2) {
+    toClick.forEach((S) => {
+      const c = sectionCard(p, S.name);
+      const icon = arrowOf(c);
+      note(`펼침_${tab.label}_${S.name}`, icon ? `접혀 있어 ${t(icon)} 클릭` : '접혀 있으나 화살표 못 찾음 — 제목 클릭');
+      cy.wrap(icon || c.querySelector('.c-headline')).scrollIntoView().click({ force: true });
+      cy.wait(1500);
+    });
+    ensureOpen(tab, 5, clicks + 1, reopened);
+    return;
+  }
+  if (closed.some((S) => S.name === LIST_SEC)) {
+    if (!reopened) {
+      note(`펼침_${tab.label}_${LIST_SEC}`, `내용이 안 보임 (화살표 ${listArrow(p)}) — 화면 다시 열기`);
+      goTab(tab);
+      ensureOpen(tab, 0, 0, true);
+      return;
+    }
+    note(`펼침_${tab.label}_${LIST_SEC}`, `화면을 다시 열어도 내용이 안 보임 (화살표 ${listArrow(p)})`);
+    return;
+  }
+  note(`펼침_${tab.label}_변경 이력`, '펼쳐 있는데 표 없음 — 0건으로 봄');
 });
 // check 가 통과할 때까지 다시 읽음 → 읽은 값을 넘김
 const state = (tab, check) => { ensureOpen(tab); return pane(tab).should(($p) => {
   expect($p.length, '보이는 탭 내용').to.eq(1);
+  expect(listShown($p[0]), `${tab.label} 「등록 필터 상세 보기」 내용이 화면에 보임 (화살표 ${listArrow($p[0])})`).to.eq(true);
   if (check) check(readState($p));
 }).then(($p) => readState($p)); };
 
@@ -241,6 +267,7 @@ const deleteRows = (tab, match, name, left = 8) => pane(tab).then(($p) => {
 });
 const cleanup = () => {
   goTab(TABS.SQL);
+  ensureOpen(TABS.SQL);   // [12-17] 목록이 늦게 보이면 남은 임시 값을 못 지우고 지나감 → 보일 때까지 기다린 뒤 삭제
   deleteRows(TABS.SQL, (s) => s.includes(PREFIX), 'B10F_정리');
 };
 
@@ -473,7 +500,7 @@ describe('10_Basic_검출_필터', () => {
         expect(s.list.length, `${T.label} 첫 쪽 행 수`).to.eq(Math.min(5, s.listTotal));
         if (!s.listMissing) expect(s.listHead.slice(1, 5), `${T.label} 목록 머리`).to.deep.eq(['설명', '업무시스템', 'Log Tracer', '삭제']);
         // [12-10] should 안에서는 cy 명령을 쓸 수 없음 (등록 필터 0건일 때 cy.log 로 실패) → 0건 기록은 아래 then 의 note 로
-        if (T.col) expect(s.listHead[0], `${T.label} 목록 첫 칸 머리`).to.eq(T.col);
+        if (T.col && !s.listMissing) expect(s.listHead[0], `${T.label} 목록 첫 칸 머리`).to.eq(T.col);
         // [관찰] CONTENT-TYPE 제외 첫 칸 머리 : 아래 then 에서 기록만
         if (!s.histMissing) expect(s.histHead.slice(0, 4), `${T.label} 변경 이력 머리`).to.deep.eq(['발생 일시', '관리자', 'IP', '조건']);
         expect(s.list.filter((r) => r.join(' ').includes(PREFIX)).length, `${T.label} 임시 값 없음`).to.eq(0);
