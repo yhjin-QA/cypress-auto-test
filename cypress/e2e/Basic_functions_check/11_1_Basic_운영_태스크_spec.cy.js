@@ -675,6 +675,7 @@ describe('로그캐치 사이트 테스트', () => {
          if (hits.length && done) {
            const pick = hits[hits.length - 1];
            cy.log(`SQLPARSER 로그 파일 선택: ${pick} (후보 ${hits.length}개 / 목록 ${titles.length}개)`);
+           cy.wrap(pick).as('sqlpFile');
            cy.wrap($menu).contains('.v-list__tile__title', pick).click({ force: true });
          } else if (!done) {
            $menu[0].scrollTop = $menu[0].scrollHeight;   // 끝까지 내려 다음 항목 렌더링
@@ -701,8 +702,18 @@ describe('로그캐치 사이트 테스트', () => {
      cy.wait(2000);
      
      // 로그 출력 검증코드
-     // 로그내용중  Currently in standby mode 텍스트 확인
-     cy.contains('.mtk1', 'Currently in standby mode').should('be.visible');
+     // [2.9.14] 최신 날짜 파일은 첫 화면 내용이 날마다 달라 고정 문구로 확인 불가 (에디터는 화면에 보이는 줄만 렌더링)
+     //   → ① 출력 결과 제목이 선택한 파일인지 ② 파일 날짜와 같은 날짜의 로그 줄(일시 [스레드] [레벨])이 출력되는지 확인
+     // cy.contains('.mtk1', 'Currently in standby mode').should('be.visible');
+     cy.get('@sqlpFile').then((f) => {
+       const [, y, m, d] = f.match(/_(\d{4})(\d{2})(\d{2})\.log$/);
+       const logLine = new RegExp(`^\\s*${y}-${m}-${d}\\s+\\d{2}:\\d{2}:\\d{2}\\.\\d+\\s*\\[.+?\\]\\s*\\[(TRACE|DEBUG|INFO|WARN|ERROR)\\s*\\]`);
+       cy.contains(new RegExp(`대상 로그 출력 결과\\s*:\\s*${f.replace('.', '\\.')}`)).should('be.visible');
+       cy.get('.view-line').should(($lines) => {
+         const hit = [...$lines].filter((el) => logLine.test(el.textContent));
+         expect(hit.length, `${f} 로그 줄 출력 수`).to.be.greaterThan(0);
+       });
+     });
 
       // tail 토글 OFF-> ON
      cy.get('input[aria-label="tail"]').check({ force: true })
