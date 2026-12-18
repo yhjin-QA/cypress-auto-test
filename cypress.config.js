@@ -69,6 +69,8 @@ module.exports = defineConfig({
     viewportHeight: 900,
 
     numTestsKeptInMemory: 0, 
+    // [12-18] 긴 it(로그인 · 화면 이동 반복)에서 Chrome 아웃오브메모리 → 메모리 사용량을 보고 더 자주 정리 (Chrome 계열만 적용 · 테스트 동작은 그대로)
+    experimentalMemoryManagement: true,
     videoCompression: false,
     
     setupNodeEvents(on, config) {

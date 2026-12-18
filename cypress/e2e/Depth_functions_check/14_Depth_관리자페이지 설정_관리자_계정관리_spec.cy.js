@@ -31,8 +31,13 @@
 
 /**코드 시작  */
 describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
-  // [12-18] --env ONLY_0039052=1 이면 0039052 시나리오만 실행
-  beforeEach(function () { if (Cypress.env('ONLY_0039052') && !/0039052/.test(this.currentTest.title)) this.skip(); });
+  // [12-18] --env ONLY_0039052=1 / ONLY_0039056=1 이면 해당 시나리오만 실행
+  beforeEach(function () {
+    if (Cypress.env('ONLY_0039052') && !/0039052/.test(this.currentTest.title)) this.skip();
+    if (Cypress.env('ONLY_0039056') && !/0039056/.test(this.currentTest.title)) this.skip();   // [12-18] 0039056 만
+    if (Cypress.env('ONLY_0038706') && !/0038706/.test(this.currentTest.title)) this.skip();   // [12-18] 0038706 만
+    if (Cypress.env('ONLY_0038744') && !/0038744/.test(this.currentTest.title)) this.skip();   // [12-18] 0038744 만
+  });
   
   it('14_Depth_관리자페이지 설정_관리자_계정관리 자동화 시나리오', () => {
 
@@ -856,11 +861,17 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     const K = { 시각: new Date().toISOString() };
     const ksave = () => cy.writeFile('cypress/probe/D14G_0039052.json', K, { log: false });
     const dlg = () => Cypress.$('.v-dialog--active').filter((i, e) => vis(e)).last();
+    // [12-18 0039056 3차] 운영 이력에서 「계정관리」 탭을 누르면 주소는 manageAccount 로 바뀌었는데 화면은 운영 이력 표 그대로 남은 경우가 있음
+    //   → 계정관리 주소로 바로 들어가고, 「권한 그룹」 이 안 보이면 새로 고침(최대 2번)
     const goAccount = () => {
-      cy.visit('/logcatch/settings/admin/operatingLogs');
-      cy.wait(3500);
-      cy.get('.v-btn__content').filter((i, e) => vis(e) && tx(e) === '계정관리').last().click({ force: true });
+      cy.visit('/logcatch/settings/admin/manageAccount');
       cy.wait(3000);
+      const ready = (left) => cy.get('body').then(($b) => {
+        if ($b.find('.c-headline').filter((i, e) => vis(e) && /권한 그룹/.test(tx(e))).length || left <= 0) return;
+        cy.reload(); cy.wait(4000);
+        ready(left - 1);
+      });
+      ready(2);
       cy.contains('.c-headline', '권한 그룹', { timeout: 15000 }).should('exist');
       perPage('max');
     };
@@ -1020,6 +1031,468 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         expect(has(/Manager Role.*(Delete|삭제)|삭제.*Manager Role/), `[0038707] 운영 이력 [Manager Role] : ${G} 삭제 · 발생자 admin`).to.eq(true);
       });
     });
+    // ==========================================
+    // [12-18 추가 · 0039056 재발 확인] 읽기 전용 권한 그룹 계정 로그인 → 404(pageNotFound) 아님 · 헤더 버튼
+    //   (2.9.11.0 .51 확인 Pass 기준) 읽기 전용 그룹 4개 + 계정 4개를 만들고 각 계정으로 로그인 → 끝나면 계정 → 그룹 순서로 지움
+    //   관리만(QA_auto_ro_adm) · 설정만(QA_auto_ro_set) · 둘 다(QA_auto_ro_both) · 둘 다 없음(QA_auto_ro_none : 분석 보기)
+    //   계정 추가(윤호 캡처) : 아이디 · 이름 · 설명 · 권한 그룹 · 신규 패스워드/확인 · 기간 제한 없음 · 첫 로그인 비밀번호 변경 없음(윤호 확인)
+    //   1차 : 로그인 성공 · pageNotFound 아님 확인 + 헤더 아이콘 기록(톱니 · 대시보드) → 기록을 보고 헤더 검증 추가 예정
+    //   --env ONLY_0039056=1 이면 이 시나리오만 · 기록 cypress/probe/D14G_0039056.json , D14G_ro_<계정>.json
+    //   [12-18 2차] 헤더 톱니(i.g-IConfig) · 대시보드(i.g-IDashboard) 검증 추가 · 톱니 누른 뒤 이동 화면 기록
+    // ==========================================
+    const RO = [
+      { g: 'QA_auto_ro_adm', id: 'qaautoroadm', menus: ['관리'], 종류: '관리만' },
+      { g: 'QA_auto_ro_set', id: 'qaautoroset', menus: ['설정'], 종류: '설정만' },
+      { g: 'QA_auto_ro_both', id: 'qaautoroboth', menus: ['관리', '설정'], 종류: '둘 다' },
+      { g: 'QA_auto_ro_none', id: 'qaautoronone', menus: ['분석'], 종류: '둘 다 없음' },
+    ];
+    const PW56 = 'Manager1!';
+    const R = { 시각: new Date().toISOString() };
+    const rsave = () => cy.writeFile('cypress/probe/D14G_0039056.json', R, { log: false });
+    const accTable = ($b) => $b.find('table').filter((i, e) => vis(e) && [...e.querySelectorAll('th')].some((th) => /접속 가능 IP/.test(tx(th))))[0];
+    const accRow = ($b, id) => { const tb = accTable($b); return tb ? [...tb.querySelectorAll('tbody tr')].find((r) => tx(r.querySelector('td')) === id) : undefined; };
+    const clickBox = (el) => { const v = el.closest('.v-input') || el; cy.wrap(v.querySelector('.v-input--selection-controls__ripple, label') || v).click({ force: true }); };
+    const confirmDel = (tag) => cy.then(() => {
+      const d = dlg();
+      R[`${tag}_확인창`] = d.length ? tx(d[0]).slice(0, 80) : '(확인창 없음)'; rsave();
+      if (d.length && /삭제/.test(tx(d[0]))) cy.wrap(d.find('button, .v-btn').filter((i, e) => vis(e) && /^(확인|예|삭제)$/.test(tx(e))).last()[0]).click({ force: true });
+    });
+    const removeAcc = (id, tag) => cy.get('body').then(($b) => {
+      const r = accRow($b, id);
+      if (!r) return;
+      const t = trashOf(r);
+      if (!t || offOf(t)) { R[`${tag}_${id}`] = '휴지통 비활성/없음'; rsave(); return; }
+      cy.wrap(t).click({ force: true });
+      cy.wait(1200);
+      confirmDel(`${tag}_${id}`);
+      cy.wait(2500);
+    });
+    const removeGrp = (g, tag) => cy.get('body').then(($b) => {
+      const r = rowOf($b, g);
+      if (!r) return;
+      const t = trashOf(r);
+      if (!t || offOf(t)) { R[`${tag}_${g}`] = '휴지통 비활성/없음'; rsave(); return; }
+      cy.wrap(t).click({ force: true });
+      cy.wait(1200);
+      confirmDel(`${tag}_${g}`);
+      cy.wait(2500);
+    });
+    const cleanup56 = (tag) => {
+      RO.forEach((o) => { goAccount(); removeAcc(o.id, tag); });
+      RO.forEach((o) => { goAccount(); removeGrp(o.g, tag); });
+    };
+    // 권한 줄 이름(「check_box」 앞 글자)으로 「보기」 체크박스 찾기
+    // [12-18 2차] 1차는 「관리」 가 검출 아래 「메뉴 관리」 줄에 걸림(qaautoroadm 홈 = 검출 메뉴 관리) → 보이는 줄만 · 아이콘 글자 빼고 이름이 정확히 같을 때만
+    const rowLabel = (e) => {
+      let row = e.closest('.v-input'); for (let k = 0; row && k < 4; k++) row = row.parentElement;
+      return tx(row).split('check_box')[0].trim().split(' ').filter((w) => !/^[a-z_]+$/.test(w)).join(' ');
+    };
+    const viewBox = ($b, menu) => $b.find('input[type="checkbox"][aria-label="보기"]').toArray()
+      .filter((e) => vis(e.closest('.v-input') || e))
+      .find((e) => { const l = rowLabel(e); return l === menu || l.startsWith(`${menu} (`); });
+    const header = () => cy.document().then((doc) => {
+      const els = [...doc.querySelectorAll('button, a, .v-btn, i.v-icon, svg, img')].filter((e) => vis(e) && e.getBoundingClientRect().top < 60 && e.getBoundingClientRect().left > 300);
+      return [...new Set(els.map((e) => `${e.tagName.toLowerCase()} | ${tx(e).slice(0, 30)} | ${(e.getAttribute('title') || e.getAttribute('aria-label') || '')} | ${(typeof e.className === 'string' ? e.className : (e.className && e.className.baseVal) || '').slice(0, 60)}`))];
+    });
+
+    // [12-18 2차] 한 it 에 모두 넣으니 Chrome 아웃오브메모리 → it 을 나눔(만들기 · 계정별 로그인 4개 · 비교)
+    //   1차 기록 : 헤더 톱니 = i.g-IConfig · 대시보드 = i.g-IDashboard (admin 은 둘 다 있음)
+    const hdrIcons = () => cy.document().then((doc) => {
+      const top = [...doc.querySelectorAll('i.v-icon')].filter((e) => vis(e) && e.getBoundingClientRect().top < 60);
+      const has = (c) => top.some((e) => e.classList.contains(c));
+      return { 톱니: has('g-IConfig'), 대시보드: has('g-IDashboard') };
+    });
+    it('[0039056-1] 읽기 전용 권한 그룹 4개 · 계정 4개 만들기', { retries: 0 }, function () {
+      A.ignoreErrors();
+      A.loginAdmin();
+      goAccount();
+      cleanup56('0_시작전정리');
+      RO.forEach((o) => {
+        goAccount();
+        cy.get('.grid-add-button').filter(':visible').first().click({ force: true });
+        cy.wait(2500);
+        cy.get('input[aria-label="이름"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type(o.g, { force: true, delay: 0 });
+        cy.get('input[aria-label="설명"], textarea[aria-label="설명"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type('auto 0039056', { force: true, delay: 0 });   // 0039594 : 설명 필수
+        cy.get('input[type="checkbox"][aria-label="읽기 전용"]').first().then(($i) => clickBox($i[0]));
+        cy.wait(400);
+        o.menus.forEach((m) => cy.get('body').then(($b) => {
+          const e = viewBox($b, m);
+          R[`${o.g}_${m}_보기`] = e ? `찾음 (${rowLabel(e)})` : '(못 찾음)'; rsave();
+          if (e) clickBox(e);
+          cy.wait(400);
+        }));
+        cy.get('body').then(($b) => {
+          R[`${o.g}_고른것`] = { 읽기전용: $b.find('input[type="checkbox"][aria-label="읽기 전용"]').first().attr('aria-checked'),
+            보기_체크된줄: $b.find('input[type="checkbox"][aria-label="보기"]').toArray().filter((e) => e.getAttribute('aria-checked') === 'true').map(rowLabel) };
+          rsave();
+        });
+        cy.intercept('POST', '**/logcatch/common/com05/manager-role').as(`g56_${o.g}`);
+        cy.get('button, .v-btn').filter((i, e) => vis(e) && tx(e) === '저장' && !e.closest('.v-dialog')).last().click({ force: true });
+        cy.wait(`@g56_${o.g}`, { timeout: 15000 }).then((x) => { R[`${o.g}_저장`] = x.response && x.response.statusCode; rsave(); });
+        cy.wait(1500);
+      });
+      RO.forEach((o) => {
+        goAccount();
+        cy.get('.grid-add-button').filter(':visible').eq(1).click({ force: true });
+        cy.wait(2000);
+        cy.get('input[aria-label="아이디"]', { timeout: 10000 }).should('be.visible').clear({ force: true }).type(o.id, { force: true, delay: 0 });
+        cy.get('input[aria-label="이름"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type(o.id, { force: true, delay: 0 });
+        cy.get('input[aria-label="설명"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type('auto 0039056', { force: true, delay: 0 });
+        cy.get('input[aria-label="신규 패스워드"]').type(PW56, { force: true, log: false });
+        cy.get('input[aria-label="신규 패스워드 확인"]').type(PW56, { force: true, log: false });
+        cy.contains('label', '권한 그룹').closest('.v-input').find('.v-input__slot').click({ force: true });
+        cy.wait(600);
+        cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title').filter((i, e) => tx(e) === o.g).first().click({ force: true });
+        cy.wait(400);
+        cy.contains('label', '기간 제한 없음').closest('.v-input').then(($v) => clickBox($v.find('input')[0] || $v[0]));
+        cy.wait(400);
+        cy.get('body').then(($b) => {
+          const v = $b.find('label').filter((i, e) => tx(e) === '기간 제한 없음').closest('.v-input').find('input').attr('aria-checked');
+          const gsel = tx($b.find('label').filter((i, e) => tx(e) === '권한 그룹').closest('.v-input').find('.v-select__selections')[0]);
+          R[`${o.id}_입력`] = { 권한그룹: gsel, 기간제한없음: v }; rsave();
+        });
+        cy.intercept('POST', '**/logcatch/common/com05/manager-account').as(`a56_${o.id}`);
+        cy.get('.v-btn__content').filter(':visible').filter((i, e) => tx(e) === '저장').last().click({ force: true });
+        cy.wait(`@a56_${o.id}`, { timeout: 15000 }).then((x) => { R[`${o.id}_저장`] = x.response && x.response.statusCode; rsave(); });
+        cy.wait(1500);
+      });
+      cy.then(() => RO.forEach((o) => {
+        expect(R[`${o.g}_저장`], `[0039056] 그룹 ${o.g} 저장`).to.eq(201);
+        // [12-18 2차] 윗메뉴 「보기」 를 고르면 아래 메뉴도 함께 체크됨 → 윗메뉴(13개) 중 체크된 것만 비교
+        const TOP = ['점검', 'root', '이력', '현황', '자산', '보고', '보관', '분석', '검출', '운영', '관리', '설정 (⚙)', '소명'];
+        const want = o.menus.map((m) => (m === '설정' ? '설정 (⚙)' : m));
+        const got = [...new Set(((R[`${o.g}_고른것`] || {}).보기_체크된줄 || []).filter((l) => TOP.includes(l)))];
+        expect(got.sort().join('·'), `[0039056] 그룹 ${o.g} 윗메뉴 보기 권한 = ${want.join('·')}`).to.eq(want.slice().sort().join('·'));
+        expect(R[`${o.id}_저장`], `[0039056] 계정 ${o.id} 저장`).to.eq(201);
+      }));
+    });
+    RO.forEach((o, n) => {
+      it(`[0039056-${n + 2}] ${o.종류}(${o.id}) 로그인 → 404 아님 · 톱니 ${o.menus.some((m) => /관리|설정/.test(m)) ? '보임' : '없음'} · 대시보드 없음`, { retries: 0 }, function () {
+        A.ignoreErrors();
+        A.login(o.id, PW56);
+        cy.wait(4000);
+        cy.location('href').then((u) => { R[`${o.id}_로그인후주소`] = u; rsave(); });
+        cy.get('body').then(($b) => { R[`${o.id}_404`] = /pageNotFound/.test(R[`${o.id}_로그인후주소`] || '') || /Page not found/i.test($b.text()); rsave(); });
+        header().then((h) => { R[`${o.id}_헤더`] = h; rsave(); });
+        hdrIcons().then((h) => { R[`${o.id}_아이콘`] = h; rsave(); });
+        A.dumpScreen(`D14G_ro_${o.id}`);
+        // 톱니가 있으면 눌러서 어디로 가는지 기록 (관리만 · 둘 다 → 관리 > 통계 정책 관리 / 설정만 → 설정 > 패스워드 규칙)
+        cy.get('body').then(($b) => {
+          const g = $b.find('i.v-icon.g-IConfig').filter((i, e) => vis(e) && e.getBoundingClientRect().top < 60)[0];
+          if (!g) return;
+          cy.wrap(g.closest('button, a') || g).click({ force: true });
+          cy.wait(4000);
+          cy.location('href').then((u) => { R[`${o.id}_톱니이동`] = u; rsave(); });
+          cy.get('body').then(($p) => { R[`${o.id}_톱니화면`] = $p.find('.c-headline, .v-toolbar__title').filter((i, e) => vis(e)).toArray().map(tx).filter(Boolean).slice(0, 6); rsave(); });
+          A.dumpScreen(`D14G_ro_${o.id}_톱니`);
+        });
+        cy.then(() => {
+          const ic = R[`${o.id}_아이콘`] || {};
+          const gear = o.menus.some((m) => /관리|설정/.test(m));
+          expect(R[`${o.id}_404`], `[0039056] ${o.종류}(${o.id}) 로그인 뒤 404(pageNotFound) 아님`).to.eq(false);
+          expect(ic.톱니, `[0039056] ${o.종류} : 헤더 관리자 페이지(톱니) ${gear ? '보임' : '없음'}`).to.eq(gear);
+          expect(ic.대시보드, `[0039056] ${o.종류} : 운영 권한 없음 → 헤더 대시보드 아이콘 없음`).to.eq(false);
+          // [12-18 윤호 확인] admin 톱니 → 관리 > 시스템 > 서버(서버 목록) = 관리 첫 화면 · 설정만 → 설정 첫 화면(패스워드 규칙)
+          //   (2.9.11.0 .51 기록의 「통계 정책 관리」 는 그 그룹 권한 기준 첫 화면 · .21 은 관리 전체 보기라 서버가 첫 화면)
+          if (gear) {
+            const to = o.menus.includes('관리') ? /\/management\/system\/server/ : /\/settings\/passwordRule/;
+            expect(R[`${o.id}_톱니이동`] || '', `[0039056] ${o.종류} : 톱니 → ${o.menus.includes('관리') ? '관리 첫 화면(시스템 > 서버)' : '설정 첫 화면(패스워드 규칙)'}`).to.match(to);
+          }
+        });
+      });
+    });
+    it('[0039056-6] admin 헤더 톱니 · 대시보드 그대로', { retries: 0 }, function () {
+      A.ignoreErrors();
+      A.loginAdmin();
+      cy.visit('/logcatch');
+      cy.wait(4000);
+      hdrIcons().then((h) => {
+        R.admin_아이콘 = h; rsave();
+        expect(h.톱니, '[0039056] admin 헤더 톱니 보임').to.eq(true);
+        expect(h.대시보드, '[0039056] admin 헤더 대시보드 보임').to.eq(true);
+      });
+    });
+    after(() => { A.loginAdmin(); goAccount(); cleanup56('9_끝정리'); });
+
+    // ==========================================
+    // [12-18 추가 · 0038706 재발 확인] 이상행위 「보기」 만 있는 관리자 → 사용자 이상행위 정책 쓰기 기능(새 정책 · 사용 토글 · 삭제 · 복사 · 가져오기) 막힘
+    //   (2.9.10.0 수정확인 기준) 권한 그룹 QA_auto_38706(읽기 전용 N · 이력 보기 · 분석 보기, 수정 없음) + 계정 qaauto38706 만들고 → 로그인 → 정책 화면 확인 → 지움
+    //   1차 : 화면 쓰기 버튼 · 카드 토글 · 선택 체크박스 상태 기록 + 「보이면 비활성」 판정 (서버 403 확인은 정책이 실제로 바뀔 수 있어 화면 확인 뒤 따로)
+    //   --env ONLY_0038706=1 이면 이 시나리오만 · 기록 cypress/probe/D14G_0038706.json , D14G_706_정책화면.json
+    // ==========================================
+    const G706 = 'QA_auto_38706';
+    const ID706 = 'qaauto38706';
+    const S = { 시각: new Date().toISOString() };
+    const ssave = () => cy.writeFile('cypress/probe/D14G_0038706.json', S, { log: false });
+    const clean706 = () => { goAccount(); removeAcc(ID706, '706정리'); goAccount(); removeGrp(G706, '706정리'); };
+    const offEl = (e) => !!(e.disabled || e.getAttribute('disabled') !== null || e.classList.contains('v-btn--disabled') || (e.closest('.v-input') && e.closest('.v-input').classList.contains('v-input--is-disabled')) || (e.closest('button') && e.closest('button').disabled));
+
+    it('[0038706-1] 이상행위 보기만 있는 권한 그룹 · 계정 만들기', { retries: 0 }, function () {
+      A.ignoreErrors();
+      A.loginAdmin();
+      clean706();
+      goAccount();
+      cy.get('.grid-add-button').filter(':visible').first().click({ force: true });
+      cy.wait(2500);
+      cy.get('input[aria-label="이름"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type(G706, { force: true, delay: 0 });
+      cy.get('input[aria-label="설명"], textarea[aria-label="설명"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type('auto 0038706', { force: true, delay: 0 });   // 0039594 : 설명 필수
+      ['이력', '분석'].forEach((m) => cy.get('body').then(($b) => {
+        const e = viewBox($b, m);
+        S[`${m}_보기`] = e ? '찾음' : '(못 찾음)'; ssave();
+        if (e) clickBox(e);
+        cy.wait(400);
+      }));
+      cy.get('body').then(($b) => {
+        const TOP = ['점검', 'root', '이력', '현황', '자산', '보고', '보관', '분석', '검출', '운영', '관리', '설정 (⚙)', '소명'];
+        S.고른것 = {
+          읽기전용: $b.find('input[type="checkbox"][aria-label="읽기 전용"]').first().attr('aria-checked'),
+          윗메뉴_보기: [...new Set($b.find('input[type="checkbox"][aria-label="보기"]').toArray().filter((e) => e.getAttribute('aria-checked') === 'true').map(rowLabel).filter((l) => TOP.includes(l)))],
+          수정_체크수: $b.find('input[type="checkbox"][aria-label="수정"]').toArray().filter((e) => e.getAttribute('aria-checked') === 'true').length,
+        };
+        ssave();
+      });
+      cy.intercept('POST', '**/logcatch/common/com05/manager-role').as('g706');
+      cy.get('button, .v-btn').filter((i, e) => vis(e) && tx(e) === '저장' && !e.closest('.v-dialog')).last().click({ force: true });
+      cy.wait('@g706', { timeout: 15000 }).then((x) => { S.그룹저장 = x.response && x.response.statusCode; ssave(); });
+      cy.wait(1500);
+      goAccount();
+      cy.get('.grid-add-button').filter(':visible').eq(1).click({ force: true });
+      cy.wait(2000);
+      cy.get('input[aria-label="아이디"]', { timeout: 10000 }).should('be.visible').clear({ force: true }).type(ID706, { force: true, delay: 0 });
+      cy.get('input[aria-label="이름"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type(ID706, { force: true, delay: 0 });
+      cy.get('input[aria-label="설명"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type('auto 0038706', { force: true, delay: 0 });
+      cy.get('input[aria-label="신규 패스워드"]').type(PW56, { force: true, log: false });
+      cy.get('input[aria-label="신규 패스워드 확인"]').type(PW56, { force: true, log: false });
+      cy.contains('label', '권한 그룹').closest('.v-input').find('.v-input__slot').click({ force: true });
+      cy.wait(600);
+      cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title').filter((i, e) => tx(e) === G706).first().click({ force: true });
+      cy.wait(400);
+      cy.contains('label', '기간 제한 없음').closest('.v-input').then(($v) => clickBox($v.find('input')[0] || $v[0]));
+      cy.wait(400);
+      cy.intercept('POST', '**/logcatch/common/com05/manager-account').as('a706');
+      cy.get('.v-btn__content').filter(':visible').filter((i, e) => tx(e) === '저장').last().click({ force: true });
+      cy.wait('@a706', { timeout: 15000 }).then((x) => { S.계정저장 = x.response && x.response.statusCode; ssave(); });
+      cy.wait(1500);
+      cy.then(() => {
+        expect(S.그룹저장, `[0038706] 그룹 ${G706} 저장`).to.eq(201);
+        expect((S.고른것.윗메뉴_보기 || []).slice().sort().join('·'), '[0038706] 윗메뉴 보기 = 분석·이력').to.eq('분석·이력');
+        expect(S.고른것.수정_체크수, '[0038706] 수정 권한 없음').to.eq(0);
+        expect(S.고른것.읽기전용, '[0038706] 읽기 전용 아님').to.not.eq('true');
+        expect(S.계정저장, `[0038706] 계정 ${ID706} 저장`).to.eq(201);
+      });
+    });
+
+    it('[0038706-2] 보기만 있는 계정 → 사용자 이상행위 정책 : 새 정책 · 사용 토글 · 삭제 · 복사 · 가져오기 비활성(또는 없음)', { retries: 0 }, function () {
+      A.ignoreErrors();
+      A.login(ID706, PW56);
+      cy.wait(3000);
+      A.goAnomaly('사용자 이상행위 정책');
+      cy.wait(3000);
+      cy.location('href').then((u) => { S.정책화면_주소 = u; ssave(); });
+      cy.get('body').then(($b) => {
+        const main = $b.find('main, .v-content').first();
+        const btns = main.find('button, .v-btn').filter((i, e) => vis(e) && tx(e)).toArray();
+        S.버튼 = [...new Set(btns.map((e) => `${tx(e).slice(0, 20)} : ${offEl(e) ? '비활성' : '활성'}`))];
+        const tg = $b.find('input[data-role="policy-active-toggle"]').toArray();
+        const sel = $b.find('input[data-role="policy-select"]').toArray();
+        S.사용토글 = { 전체: tg.length, 활성: tg.filter((e) => !offEl(e)).length };
+        S.선택체크 = { 전체: sel.length, 활성: sel.filter((e) => !offEl(e)).length };
+        S.쓰기버튼_활성 = btns.filter((e) => /새 정책|^삭제$|복사|가져오기/.test(tx(e)) && !offEl(e)).map((e) => tx(e).slice(0, 20));
+        ssave();
+      });
+      A.dumpScreen('D14G_706_정책화면');
+      cy.then(() => {
+        expect(S.정책화면_주소 || '', '[0038706] 사용자 이상행위 정책 화면 열림 (보기 권한)').to.not.match(/pageNotFound|accessDeny|\/login/);
+        expect(S.사용토글.전체, '[0038706] 정책 카드 사용 토글이 화면에 있음(정책 목록 표시)').to.be.greaterThan(0);
+        expect(S.사용토글.활성, '[0038706] 정책 카드 사용 ON/OFF 토글 모두 비활성').to.eq(0);
+        expect(S.쓰기버튼_활성, '[0038706] 새 정책 · 삭제 · 복사 · 가져오기 버튼 — 보이면 비활성').to.deep.eq([]);
+      });
+    });
+    // [12-18 1차 기록] 보기만 계정 : 새 정책 · 삭제 · 복사 · 가져오기 버튼은 아예 안 보임 · 사용 토글 38개 모두 비활성 · 선택 체크박스는 활성
+    //   → 버튼을 못 찾아서 통과한 것이 아님을 보이려고, 같은 화면을 admin 으로 열어 쓰기 버튼이 보이고 활성인지 비교
+    it('[0038706-3] 비교 : admin 은 같은 화면에서 새 정책 등 쓰기 버튼 · 사용 토글 활성', { retries: 0 }, function () {
+      A.ignoreErrors();
+      A.loginAdmin();
+      A.goAnomaly('사용자 이상행위 정책');
+      cy.wait(3000);
+      cy.get('body').then(($b) => {
+        const main = $b.find('main, .v-content').first();
+        const btns = main.find('button, .v-btn').filter((i, e) => vis(e) && tx(e)).toArray();
+        const tg = $b.find('input[data-role="policy-active-toggle"]').toArray();
+        S.admin_쓰기버튼_활성 = btns.filter((e) => /새 정책|^삭제$|복사|가져오기/.test(tx(e)) && !offEl(e)).map((e) => tx(e).slice(0, 20));
+        S.admin_사용토글 = { 전체: tg.length, 활성: tg.filter((e) => !offEl(e)).length };
+        ssave();
+        expect(S.admin_쓰기버튼_활성.some((x) => /새 정책/.test(x)), '[0038706] admin : 「새 정책」 버튼 보이고 활성 (비교 기준)').to.eq(true);
+        expect(S.admin_사용토글.활성, '[0038706] admin : 사용 토글 활성 (비교 기준)').to.be.greaterThan(0);
+      });
+    });
+    after(() => { A.loginAdmin(); clean706(); });
+
+    // ==========================================
+    // [12-18 추가 · 0038744 재발 확인] 관리자 언어 English (재로그인 없이) → 이력 > 통합 엑셀 헤더 · 개인정보 유형명 영어
+    //   (2.9.11.0 .51 확인 Pass 기준) admin 언어는 건드리지 않음 — 테스트 계정 qaauto38744(권한 그룹 Managers) 를 만들고 그 계정 언어만 바꿈 → 끝나면 계정 삭제
+    //   1. 계정 로그인(한국어) → 헤더 지구본 English (재로그인 안 함) → 통합 → 검색 → 엑셀(상세 미포함 · 상세 포함)
+    //   2. 엑셀 머리글 : 한글 없음(사용자 정의 유형 QA… 제외) · Connection D/T · Business System · Count · PII Type
+    //   3. 개인정보 유형 값 : 한글 없음(사용자 정의 유형 제외) — 업무시스템 · 사용자명 · 메뉴명 · 부서 등 사용자 데이터는 한국어 그대로(정상)
+    //   --env ONLY_0038744=1 이면 이 시나리오만 · 기록 cypress/probe/D14G_0038744.json , D14G_744_*.json
+    // ==========================================
+    const ID744 = 'qaauto38744';
+    const E = { 시각: new Date().toISOString() };
+    const esave = () => cy.writeFile('cypress/probe/D14G_0038744.json', E, { log: false });
+    const hasKo = (s) => /[가-힣]/.test(String(s || ''));
+    // [12-18 1차 · 윤호 확인] 사용자가 추가한 개인정보 유형(.21 : 차량번호(신형) · 차량번호(구형) · 도로명 주소 · QA… 등)은 한국어 그대로가 정상
+    //   → 「한국어면 실패」 대신 「제품 기본 유형이 한국어로 남으면 실패」 로 판정 (기본 유형 한글 이름 목록 = 이슈 원본 엑셀 머리글)
+    const BUILTIN_KO = ['주민등록번호', '계좌 번호', '계좌번호', '이름', '생년월일', '우편번호', '외국인등록번호', '여권번호(신)', '여권번호(구)', '신용카드번호',
+      '사업자등록번호', '조합등록번호', '조합주민번호', '군번', '의료보험번호', '건강보험번호', '운전면허번호', '휴대전화번호', '이메일', '전화번호', '주소',
+      '휴대전화번호(조합)', '주민등록번호(조합)'].map((s) => s.replace(/\s+/g, ''));
+    const userType = (s) => !BUILTIN_KO.includes(String(s || '').replace(/\s+/g, ''));   // 기본 유형 목록에 없는 한국어 이름 = 사용자 추가 유형
+    const nrm = (v) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    const readX = (file, key) => cy.readFile(`cypress/downloads/${file}`, null).then((buf) => {
+      const XLSX = require('xlsx');
+      let datas = [new Uint8Array(buf)];
+      if (/\.zip$/i.test(file)) {
+        const z = XLSX.CFB.read(datas[0], { type: 'array' });
+        const ents = z.FullPaths.map((q, i) => ({ q, e: z.FileIndex[i] })).filter((o) => /\.xlsx?$/i.test(o.q) && o.e && o.e.content);
+        E[key].zip안 = ents.map((o) => o.q.split('/').pop());
+        datas = ents.map((o) => o.e.content);
+      }
+      let head = null; const rows = [];
+      datas.forEach((d) => {
+        const wb = XLSX.read(d, { type: 'array' });
+        wb.SheetNames.forEach((sn) => {
+          const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
+          const hi = aoa.findIndex((r) => r.map(nrm).some((x) => /^(Count|건수)$/i.test(x)));
+          if (hi < 0) return;
+          if (!head) head = aoa[hi].map(nrm);
+          aoa.slice(hi + 1).filter((r) => r.some((x) => nrm(x))).forEach((r) => rows.push(r.map(nrm)));
+        });
+      });
+      E[key].머리글 = head || [];
+      E[key].행수 = rows.length;
+      const pi = (head || []).findIndex((h) => /^(PII Type|개인정보 유형)$/i.test(h));
+      E[key].유형값 = pi >= 0 ? [...new Set(rows.map((r) => r[pi]).filter(Boolean))].slice(0, 30) : '(유형 열 없음)';
+      const pIdx = (head || []).findIndex((h) => /^(PII Type|개인정보 유형)$/i.test(h));
+      E[key].머리글_한글 = (head || []).filter((h, i) => hasKo(h) && (i <= pIdx || !userType(h)));   // PII Type 까지 고정 열은 한국어면 무조건 실패
+      E[key].사용자추가유형_한국어 = (head || []).filter((h, i) => i > pIdx && hasKo(h) && userType(h));
+      E[key].유형값_한글 = Array.isArray(E[key].유형값) ? E[key].유형값.flatMap((v) => v.split(/[,\s]*,\s*/)).filter((v) => hasKo(v) && !userType(v)) : [];
+      esave();
+    });
+    const doX = (key, detail) => {
+      E[key] = {};
+      let before = [];
+      cy.task('readDirectory', 'cypress/downloads').then((f0) => { before = f0; });
+      cy.get('.v-btn__content').filter((i, e) => vis(e) && /엑셀 다운로드|excel download/i.test(tx(e))).first().click({ force: true });
+      cy.wait(1500);
+      cy.get('.v-dialog--active').filter(':visible').last().then(($d) => {
+        E[key].창 = tx($d[0]).slice(0, 200);
+        const sels = $d.find('.v-select').filter((i, e) => vis(e)).toArray();
+        sels.forEach((e) => {
+          if (tx(e.querySelector('.v-select__selections'))) return;
+          cy.wrap(e).find('.v-select__selections').click({ force: true });
+          cy.wait(800);
+          cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile').first().click({ force: true });
+          cy.wait(500);
+        });
+        const chk = $d.find('label').filter((i, e) => vis(e) && /상세|detail/i.test(tx(e)))[0];
+        E[key].상세체크라벨 = chk ? tx(chk) : null;
+        if (chk) {
+          const inp = chk.closest('.v-input') && chk.closest('.v-input').querySelector('input[type="checkbox"]');
+          const on = inp ? (inp.checked || inp.getAttribute('aria-checked') === 'true') : false;
+          if (on !== detail) cy.wrap(chk).click({ force: true });
+        }
+        E[key].단추 = $d.find('.v-btn__content').filter((i, e) => vis(e)).toArray().map(tx);
+        esave();
+      });
+      cy.get('.v-dialog--active').filter(':visible').last().find('.v-btn__content').filter((i, e) => /^(저장|확인|다운로드|save|ok|confirm|download)$/i.test(tx(e))).first().click({ force: true });
+      cy.wait(2000);
+      cy.get('body').then(($b) => {
+        const ok = $b.find('.v-dialog--active .v-btn__content').filter((i, e) => vis(e) && /^(확인|예|OK|Confirm|Yes)$/i.test(tx(e)))[0];
+        if (ok) cy.wrap(ok).click({ force: true });
+      });
+      const waitX = (n = 0) => cy.task('readDirectory', 'cypress/downloads').then((fs) => {
+        const nw = fs.filter((x) => !before.includes(x) && !/\.(crdownload|tmp)$/.test(x));
+        if (nw.length || n >= 36) return nw;
+        cy.wait(5000, { log: false });
+        return waitX(n + 1);
+      });
+      return waitX().then((nw) => {
+        E[key].새파일 = nw; esave();
+        const x = nw.find((y) => /\.(zip|xlsx?)$/i.test(y));
+        return x ? readX(x, key) : cy.wrap(null, { log: false });
+      });
+    };
+    const LANG_EN = /^(English|영어)$/i;
+    const pickEn = () => cy.window().then((win) => cy.get('body').then(($b) => {
+      const g = $b.find('i, .v-icon, .material-icons').filter((i, e) => vis(e) && tx(e) === 'language' && !e.closest('.v-dialog, .v-menu__content') && e.getBoundingClientRect().top < 80 && e.getBoundingClientRect().left > win.innerWidth * 0.5)[0];
+      E.지구본 = !!g; esave();
+      expect(!!g, '[0038744] 헤더 언어(지구본) 단추').to.eq(true);
+      cy.wrap(g.closest('button, a, .v-btn') || g).click({ force: true });
+      cy.wait(1200);
+      cy.get('body').then(($b2) => {
+        const clean = (e) => tx(e).replace(/^check\s*/, '').trim();
+        const items = $b2.find('.v-menu__content').filter((i, e) => vis(e)).find('.v-list__tile, [role="menuitem"], [role="option"]').filter((i, e) => vis(e) && clean(e)).toArray();
+        E.언어목록 = [...new Set(items.map(clean))];
+        const it = items.filter((e) => LANG_EN.test(clean(e))).pop();
+        esave();
+        expect(!!it, `[0038744] 언어 목록에 English (목록: ${E.언어목록.join(', ')})`).to.eq(true);
+        cy.wrap(it).click({ force: true });
+      });
+      cy.wait(3500);
+    }));
+
+    it('[0038744] 테스트 계정 언어 English(재로그인 없음) → 통합 엑셀 머리글 · 개인정보 유형명 영어 (계정 만들고 지움)', { retries: 0 }, function () {
+      A.ignoreErrors();
+      A.loginAdmin();
+      goAccount(); removeAcc(ID744, '744정리');
+      // ---- 계정 (권한 그룹 Managers · 언어 기본 Korean) ----
+      goAccount();
+      cy.get('.grid-add-button').filter(':visible').eq(1).click({ force: true });
+      cy.wait(2000);
+      cy.get('input[aria-label="아이디"]', { timeout: 10000 }).should('be.visible').clear({ force: true }).type(ID744, { force: true, delay: 0 });
+      cy.get('input[aria-label="이름"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type(ID744, { force: true, delay: 0 });
+      cy.get('input[aria-label="설명"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type('auto 0038744', { force: true, delay: 0 });
+      cy.get('input[aria-label="신규 패스워드"]').type(PW56, { force: true, log: false });
+      cy.get('input[aria-label="신규 패스워드 확인"]').type(PW56, { force: true, log: false });
+      cy.contains('label', '권한 그룹').closest('.v-input').find('.v-input__slot').click({ force: true });
+      cy.wait(600);
+      cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title').filter((i, e) => tx(e) === 'Managers').first().click({ force: true });
+      cy.wait(400);
+      cy.contains('label', '기간 제한 없음').closest('.v-input').then(($v) => clickBox($v.find('input')[0] || $v[0]));
+      cy.wait(400);
+      cy.intercept('POST', '**/logcatch/common/com05/manager-account').as('a744');
+      cy.get('.v-btn__content').filter(':visible').filter((i, e) => tx(e) === '저장').last().click({ force: true });
+      cy.wait('@a744', { timeout: 15000 }).then((x) => { E.계정저장 = x.response && x.response.statusCode; esave(); });
+      cy.wait(1500);
+      // ---- 테스트 계정 로그인 → English (재로그인 없음) ----
+      A.login(ID744, PW56);
+      cy.wait(3000);
+      pickEn();
+      cy.visit('/logcatch/record/accessLog/comprehensiveLog');
+      cy.wait(5000);
+      cy.get('body').then(($b) => {
+        E.통합화면_단추 = $b.find('.v-btn__content').filter((i, e) => vis(e) && tx(e)).toArray().map(tx).slice(0, 20);
+        esave();
+        const s = $b.find('.v-btn__content').filter((i, e) => vis(e) && /^(search\s*)?(검색|search)$/i.test(tx(e)))[0];
+        if (s) cy.wrap(s).click({ force: true });
+      });
+      cy.wait(5000);
+      cy.get('body').then(($b) => { E.통합화면_행수 = $b.find('tbody tr').filter((i, e) => vis(e) && e.children.length > 3).length; esave(); });
+      A.dumpScreen('D14G_744_통합_English');
+      doX('상세미포함', false);
+      cy.wait(3000);
+      doX('상세포함', true);
+      cy.then(() => {
+        expect(E.계정저장, `[0038744] 계정 ${ID744} 저장`).to.eq(201);
+        ['상세미포함', '상세포함'].forEach((k) => {
+          const h = (E[k] && E[k].머리글) || [];
+          expect((E[k].새파일 || []).length, `[0038744] 엑셀(${k}) 파일 내려옴`).to.be.greaterThan(0);
+          ['Connection D/T', 'Business System', 'Count', 'PII Type'].forEach((c) => expect(h, `[0038744] 엑셀(${k}) 머리글 「${c}」`).to.include(c));
+          expect(E[k].머리글_한글, `[0038744] 엑셀(${k}) 머리글 : 고정 열 · 기본 유형 열 한국어 없음 (사용자 추가 유형은 한국어 그대로)`).to.deep.eq([]);
+          expect(E[k].유형값_한글, `[0038744] 엑셀(${k}) 개인정보 유형 값 : 기본 유형 한국어 없음 (사용자 추가 유형 제외)`).to.deep.eq([]);
+        });
+      });
+    });
+    after(() => { A.loginAdmin(); goAccount(); removeAcc(ID744, '744끝정리'); });
     after(() => { A.loginAdmin(); goAccount(); removeGroup('9_끝정리'); goAccount(); removeGroup('9_끝정리2'); perPage('5'); });
   }
 });  

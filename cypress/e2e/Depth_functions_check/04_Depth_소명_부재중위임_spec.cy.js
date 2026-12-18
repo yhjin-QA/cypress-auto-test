@@ -85,8 +85,11 @@ const cancelPendingDocs = () => {
 
 describe('04_Depth_소명_부재중위임', () => {
   A.ignoreErrors();
+  // [12-18] --env ONLY_0038658=1 이면 0038658(조회만) 시나리오만 실행 — 이때는 위임 정리(after)도 건너뜀
+  beforeEach(function () { if (Cypress.env('ONLY_0038658') && !/0038658/.test(this.currentTest.title)) this.skip(); });
 
   after(() => {
+    if (Cypress.env('ONLY_0038658')) return;
     cy.log('🧹 user001 부재중 위임 정리');
     A.login(HEAD_ID, Cypress.env('LC_HEAD001_PW'));
     openDeleg();
@@ -206,5 +209,60 @@ describe('04_Depth_소명_부재중위임', () => {
     openDeleg();
     clearDelegations('D04D_5');
     A.dumpScreen('D04D_5_위임삭제후');
+  });
+
+  // ==========================================================================
+  // [12-18 추가 · 0038658 재발 확인] 부서장(loginid194 남판범) 부재중 위임 설정 → 수임자 후보 목록이 조회됨 · 권한 오류 문구 없음 · 창 겹침 없음
+  //   (2.9.5.0 수정확인 기준) 위임은 추가하지 않음(조회만) — 수임자 칸을 눌러 목록만 보고 닫음
+  //   비밀번호 : cypress.env.json LC_HEAD194_PW · --env ONLY_0038658=1 이면 이 시나리오만 · 기록 cypress/probe/D04D_0038658.json
+  // ==========================================================================
+  it('[0038658] 부서장(loginid194) 부재중 위임 설정 → 수임자 후보 목록 조회 · 권한 오류 문구 없음 · 창 겹침 없음 (조회만)', { retries: 0 }, function () {
+    const K = { 시각: new Date().toISOString() };
+    const ks = () => cy.writeFile('cypress/probe/D04D_0038658.json', K, { log: false });
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const ERR = /결재선 정책을 조회할 권한이 없습니다/;
+    A.login('loginid194', Cypress.env('LC_HEAD194_PW'));
+    openDeleg();
+    A.dumpScreen('D04D_658_0_위임창');
+    deleg().then(($d) => {
+      const who = $d.find('input[aria-label="수임자"]')[0];
+      K.수임자칸 = !!who; ks();
+      expect(!!who, '[0038658] 부재중 위임 설정 창에 수임자 칸').to.eq(true);
+      cy.wrap(who).realClick({ scrollBehavior: false });
+      cy.wait(2000);
+      const items = () => Cypress.$('.v-menu__content').filter((i, e) => vis(e)).find('.v-list__tile, [role="option"]').filter((i, e) => vis(e) && tx(e)).toArray().map(tx);
+      cy.then(() => {
+        K.누른뒤_목록 = items().slice(0, 15); ks();
+        // 누르기만 해서는 목록이 비면(검색형) 「user」 로 검색
+        if (!K.누른뒤_목록.length || K.누른뒤_목록.every((x) => /no data available|데이터가 없습니다/i.test(x))) {
+          cy.wrap(who).type('user', { force: true });
+          cy.wait(2500);
+          cy.then(() => { K.검색뒤_목록 = items().slice(0, 15); ks(); });
+        }
+      });
+      A.dumpScreen('D04D_658_1_수임자목록');
+      cy.then(() => {
+        const d = $d[0];
+        K.오류문구 = Cypress.$(d).find('.v-messages__message, .error--text, .v-alert').filter((i, e) => vis(e)).toArray().map(tx).filter(Boolean);
+        K.창전체_권한오류 = ERR.test(tx(d));
+        // 창 겹침 : 위임 창 가운데 점에 위임 창이 맨 위로 보이는지 · 오류 문구가 시작일/종료일 칸과 겹치지 않는지
+        const r = d.getBoundingClientRect();
+        const top = d.ownerDocument.elementFromPoint(r.left + r.width / 2, r.top + Math.min(60, r.height / 2));
+        K.창맨위 = !!(top && d.contains(top));
+        const rect = (e) => e.getBoundingClientRect();
+        const over = (a, b) => !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+        const msgs = Cypress.$(d).find('.v-messages__message').filter((i, e) => vis(e) && tx(e)).toArray();
+        const dates = ['시작일', '종료일'].map((l) => Cypress.$(d).find(`input[aria-label="${l}"]`).closest('.v-input').find('label')[0]).filter(Boolean);
+        K.오류문구_날짜겹침 = msgs.some((m) => dates.some((l) => over(rect(m), rect(l))));
+        ks();
+        const list = (K.검색뒤_목록 || K.누른뒤_목록 || []).filter((x) => !/no data available|데이터가 없습니다/i.test(x));
+        expect(K.창전체_권한오류, '[0038658] 「결재선 정책을 조회할 권한이 없습니다」 문구 없음').to.eq(false);
+        expect(list.length, '[0038658] 수임자 후보 목록이 조회됨 (no data available 아님)').to.be.greaterThan(0);
+        expect(K.창맨위, '[0038658] 부재중 위임 설정 창이 다른 창에 가리지 않음').to.eq(true);
+        expect(K.오류문구_날짜겹침, '[0038658] 안내 문구가 시작일/종료일 라벨과 겹치지 않음').to.eq(false);
+      });
+    });
+    closeDeleg();
   });
 });
