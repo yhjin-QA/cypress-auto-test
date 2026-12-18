@@ -202,6 +202,7 @@ const pagerAll = () => cy.get('body').then(($b) => {
     cy.wait(500);
     // 활성화된 달력 팝업에서 헤더 클릭 → 월 선택 모드
     cy.get('.menuable__content__active').find('.v-date-picker-header__value button').click({ force: true });
+    cy.pickerYear(2026); // [12-18] 해가 바뀌어도 2026년 날짜를 고르도록 연도 먼저 맞춤
     // 1월 클릭
     cy.get('.menuable__content__active').find('.v-date-picker-table--month').contains('1월').click({ force: true });
     // 20일 클릭
@@ -432,6 +433,7 @@ dateInputs().eq(0)
     cy.wait(500);
     // 활성화된 달력 팝업에서 헤더 클릭 → 월 선택 모드
     cy.get('.menuable__content__active').find('.v-date-picker-header__value button').click({ force: true });
+    cy.pickerYear(2026); // [12-18] 해가 바뀌어도 2026년 날짜를 고르도록 연도 먼저 맞춤
     // 1월 클릭
     cy.get('.menuable__content__active').find('.v-date-picker-table--month').contains('1월').click({ force: true });
     // 20일 클릭

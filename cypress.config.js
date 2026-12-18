@@ -80,6 +80,12 @@ module.exports = defineConfig({
       // 브라우저 실행 전 Lighthouse 감사 준비
       on("before:browser:launch", (browser = {}, launchOptions) => {
         prepareAudit(launchOptions);
+        // [2026-12-18] 브라우저 창이 가려지거나 최소화되면 Chrome 이 화면 그리기 · 타이머를 늦춰 화면 전환이 멈춘 것처럼 보임
+        //   (12-17 로컬 Depth : 탭은 바뀌었는데 내용이 이전 화면 · 빈 화면 · 창이 투명한 채로 멈춘 실패 9건, GitHub 실행은 통과)
+        if (browser.family === 'chromium' && browser.name !== 'electron') {
+          ['--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows']
+            .forEach((a) => { if (!launchOptions.args.includes(a)) launchOptions.args.push(a); });
+        }
         return launchOptions; // 🌟 이 줄만 추가
      });
 

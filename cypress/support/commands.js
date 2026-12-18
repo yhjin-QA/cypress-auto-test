@@ -224,3 +224,23 @@ Cypress.Commands.add('adminPwSetup', (pw) => {
     cy.get('input[aria-label="패스워드"]').filter(':visible').first().clear({ force: true });
   });
 });
+
+// ==========================================================
+// [2026-12-18] 달력 연도 맞추기 — 월 선택 모드(제목 클릭 뒤)에서 표시 연도가 year 가 될 때까지 이전/다음 해로 이동
+//   스크립트들이 「2026년 2월 1일」 처럼 월만 골라 시작일을 정함 → 해가 바뀌면 올해(2027) 2월이 선택돼 시작일 > 종료일
+//   사용 : 제목(.v-date-picker-header__value button) 클릭 바로 다음에 cy.pickerYear(2026)
+// ==========================================================
+//   확인용 : --env PICKER_YEAR_TEST=1 이면 먼저 지난해로 갔다가 돌아옴 (12월에도 연도 이동 동작을 확인)
+Cypress.Commands.add('pickerYear', (year, left = 5, tested = false) => {
+  if (Cypress.env('PICKER_YEAR_TEST') && !tested) { cy.pickerYear(year - 1, 5, true); cy.pickerYear(year, 5, true); return; }
+  cy.get('.menuable__content__active .v-date-picker-header', { log: false }).filter(':visible').first().then(($h) => {
+    const shown = Number(($h.find('.v-date-picker-header__value').text().match(/\d{4}/) || [])[0]);
+    if (shown === year) return;
+    if (!shown || left <= 0) throw new Error(`달력 연도 이동 실패 — 표시 ${shown || '(읽지 못함)'} / 목표 ${year}`);
+    cy.log(`📅 달력 연도 ${shown} → ${year}`);
+    const icon = shown > year ? 'chevron_left' : 'chevron_right';
+    cy.wrap($h.find('i.material-icons').filter((i, e) => e.textContent.trim() === icon).first().closest('button')).click({ force: true });
+    cy.wait(500);
+    cy.pickerYear(year, left - 1, true);
+  });
+});
