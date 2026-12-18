@@ -31,6 +31,8 @@
 
 /**코드 시작  */
 describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
+  // [12-18] --env ONLY_0039052=1 이면 0039052 시나리오만 실행
+  beforeEach(function () { if (Cypress.env('ONLY_0039052') && !/0039052/.test(this.currentTest.title)) this.skip(); });
   
   it('14_Depth_관리자페이지 설정_관리자_계정관리 자동화 시나리오', () => {
 
@@ -834,6 +836,191 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         expect(R.저장요청.map((r) => `${r.method} ${r.url}`), '[!1555] 간격 0 은 저장 요청이 나가지 않음 (막힘)').to.deep.eq([]);
       });
     });
+  }
+
+  // ==========================================
+  // [12-18 추가 · 0039052 · 0038707 재발 확인] 권한 그룹 추가 → 휴지통 → 삭제 · 운영 이력 [Manager Role] Create/Delete
+  //   (2.9.11.0 .51 확인 Pass 기준) 테스트 그룹 QA_auto_39052 하나만 만들고 바로 지움 · 관리자 계정 · 기존 그룹은 건드리지 않음
+  //   추가 화면(윤호 캡처) : 이름 · 설명 · 읽기 전용 · 권한(메뉴별 보기/수정) · 저장/취소 — 권한은 「점검 보기」 하나
+  //   1. 시작 전 : 남은 QA_auto_39052 있으면 지움
+  //   2. 추가 → 목록에 생김 · 휴지통 활성 → 「삭제하시겠습니까?」 → 확인 → 목록에서 사라지고 쪽 표시 건수 -1
+  //   3. 소속 관리자가 있는 그룹 · 기본 그룹(Viewers · Managers …) 휴지통은 비활성 (조회만)
+  //   4. 운영 이력 「변경 이력」 : [Manager Role] : QA_auto_39052 Create · Delete, 발생자 admin
+  //   --env ONLY_0039052=1 이면 이 시나리오만 · 기록 cypress/probe/D14G_0039052.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const G = 'QA_auto_39052';
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const K = { 시각: new Date().toISOString() };
+    const ksave = () => cy.writeFile('cypress/probe/D14G_0039052.json', K, { log: false });
+    const dlg = () => Cypress.$('.v-dialog--active').filter((i, e) => vis(e)).last();
+    const goAccount = () => {
+      cy.visit('/logcatch/settings/admin/operatingLogs');
+      cy.wait(3500);
+      cy.get('.v-btn__content').filter((i, e) => vis(e) && tx(e) === '계정관리').last().click({ force: true });
+      cy.wait(3000);
+      cy.contains('.c-headline', '권한 그룹', { timeout: 15000 }).should('exist');
+      perPage('max');
+    };
+    // [12-18 4차 실행] 쪽을 넘기면 권한 그룹 순서가 바뀜(1쪽 Viewers·Managers → 다음 실행엔 2쪽) → 쪽 넘김으로는 못 찾음
+    //   → 권한 그룹 쪽당 건수를 가장 큰 값으로 바꿔 한 쪽에 모두 보이게 함 · 끝나면 5 로 되돌림(after)
+    const perPage = (want) => cy.get('body').then(($b) => {
+      const box = pagerBox($b);
+      const sel = box ? [...box.querySelectorAll('.v-select')].filter(vis).pop() : null;
+      if (!sel) { K[`쪽당건수_${want}`] = '(쪽당 건수 선택 못 찾음)'; ksave(); return; }
+      cy.wrap(sel.querySelector('.v-select__slot, .v-select__selections') || sel).click({ force: true });
+      cy.wait(800);
+      cy.get('body').then(($b2) => {
+        const menu = $b2.find('.v-menu__content').filter((i, e) => vis(e)).last();
+        const opts = menu.find('.v-list__tile, [role="option"]').filter((i, e) => vis(e)).toArray();
+        K[`쪽당건수_목록`] = opts.map(tx); ksave();
+        const num = (e) => (/전체|all/i.test(tx(e)) ? 1e9 : Number((tx(e).match(/\d+/) || [0])[0]));
+        const pick = want === 'max' ? opts.slice().sort((a, b) => num(b) - num(a))[0] : opts.find((e) => tx(e) === String(want));
+        if (!pick) { cy.get('body').type('{esc}'); return; }
+        K[`쪽당건수_${want}`] = tx(pick); ksave();
+        cy.wrap(pick).click({ force: true });
+        cy.wait(1500);
+      });
+    });
+    const groupTable = ($b) => $b.find('table').filter((i, e) => vis(e) && [...e.querySelectorAll('th')].some((th) => /소속된 관리자/.test(tx(th))))[0];
+    const groupRows = ($b) => { const tb = groupTable($b); return tb ? [...tb.querySelectorAll('tbody tr')].filter((r) => vis(r) && r.querySelectorAll('td').length > 2) : []; };
+    const pagerOf = ($b) => { const tb = groupTable($b); let box = tb; while (box && !box.querySelector('.list-pager-info, .v-datatable__actions__pagination')) box = box.parentElement; const p = box ? tx(box.querySelector('.list-pager-info, .v-datatable__actions__pagination')) : ''; const m = p.match(/\/\s*(\d+)|of\s*(\d+)/); return { 글자: p, 건수: m ? Number(m[1] || m[2]) : null }; };
+    const trashOf = (r) => { const i = [...r.querySelectorAll('i, .v-icon')].filter((e) => /fa-trash|delete/.test(e.className + ' ' + tx(e))).pop(); return i ? (i.closest('button') || i) : null; };
+    const offOf = (b) => !!(b && (b.disabled || b.classList.contains('v-btn--disabled') || b.getAttribute('disabled') !== null || (b.closest('button') && b.closest('button').disabled)));
+    const rowOf = ($b, name) => groupRows($b).find((r) => tx(r.querySelector('td')) === name);
+    // [12-18 3차 실행] 저장 201 · 「저장했습니다.」 였으나 권한 그룹이 6개 → 쪽당 5개라 새 그룹은 2쪽에 있음 → 쪽을 넘겨 가며 찾기
+    const pagerBox = ($b) => { let box = groupTable($b); while (box && !box.querySelector('.list-pager-info, .v-datatable__actions__pagination')) box = box.parentElement; return box; };
+    const seekPage = (name, n = 0) => cy.get('body').then(($b) => {
+      if (rowOf($b, name) || n >= 6) return;
+      const box = pagerBox($b);
+      const nx = box ? [...box.querySelectorAll('i, .v-icon, button')].filter((e) => vis(e) && /chevron_right|keyboard_arrow_right|navigate_next/.test(tx(e)) || (e.tagName === 'BUTTON' && /next|다음/i.test(e.getAttribute('aria-label') || ''))).map((e) => e.closest('button') || e).pop() : null;
+      if (!nx || offOf(nx)) { K[`쪽넘김_${n}`] = nx ? '마지막 쪽' : `(다음 쪽 버튼 못 찾음 : ${box ? [...box.querySelectorAll('button, i')].map(tx).join('|').slice(0, 120) : '쪽 영역 없음'})`; ksave(); return; }
+      cy.wrap(nx).click({ force: true });
+      cy.wait(1500);
+      seekPage(name, n + 1);
+    });
+    const removeGroup = (tag) => seekPage(G).then(() => cy.get('body')).then(($b) => {
+      const r = rowOf($b, G);
+      if (!r) return;
+      const tr = trashOf(r);
+      K[`${tag}_휴지통`] = tr ? (offOf(tr) ? '비활성' : '활성') : '(못 찾음)'; ksave();
+      if (!tr || offOf(tr)) return;
+      cy.wrap(tr).click({ force: true });
+      cy.wait(1200);
+      cy.then(() => {
+        const d = dlg();
+        K[`${tag}_확인창`] = d.length ? tx(d[0]).slice(0, 120) : '(확인창 없음)'; ksave();
+        if (d.length && /삭제/.test(tx(d[0]))) cy.wrap(d.find('button, .v-btn').filter((i, e) => vis(e) && /^(확인|예|삭제)$/.test(tx(e))).last()[0]).click({ force: true });
+      });
+      cy.wait(2500);
+    });
+
+    it('[0039052 · 0038707] 권한 그룹 추가 → 휴지통 삭제 · 삭제 불가 그룹 비활성 · 운영 이력 [Manager Role] (만들고 지움)', { retries: 0 }, function () {
+      A.ignoreErrors();
+      A.loginAdmin();
+      cy.then(() => { K.시작 = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 19).replace('T', ' '); ksave(); });
+      goAccount();
+      removeGroup('0_시작전정리');
+      goAccount();
+      removeGroup('0_시작전정리2');   // 앞선 실패로 2개 남았을 수 있음
+      // ---- 추가 ----
+      cy.get('body').then(($b) => { K.추가전 = pagerOf($b); ksave(); });
+      cy.get('.grid-add-button').filter(':visible').first().click({ force: true });
+      cy.wait(2500);
+      // [12-18 1차 실행] 「점검 보기」 를 못 찾고 저장 요청도 0건 → 추가 화면 구조 기록 (주소 · 체크박스 줄 · 버튼)
+      cy.get('body').then(($b) => {
+        K.추가화면_주소 = location.href;
+        K.추가화면_체크박스 = $b.find('input[type="checkbox"]').filter((i, e) => vis(e.closest('.v-input') || e)).toArray().slice(0, 12).map((e) => {
+          const box = e.closest('.v-input'); let row = box; for (let k = 0; row && k < 4; k++) row = row.parentElement;
+          return `${e.getAttribute('aria-label') || ''} | ${tx(box && box.querySelector('label'))} | 줄: ${tx(row).slice(0, 60)}`;
+        });
+        K.추가화면_버튼 = $b.find('button, .v-btn').filter((i, e) => vis(e)).toArray().map(tx).filter(Boolean).slice(-12);
+        ksave();
+      });
+      A.dumpScreen('D14G_0_추가화면');
+      cy.get('input[aria-label="이름"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type(G, { force: true, delay: 0 });
+      // [12-18 · Mantis 0039594 보고] 설명은 선택 항목인데 2.9.14.0 .21 은 필수로 막힘
+      //   (설명 칸에서 포커스가 빠지면 「필수 입력 항목입니다.」, 비우고 저장 → 저장 안 됨)
+      //   KNOWN_0039594 = true  : 수정 전 → 설명을 넣고 수행(나머지 0039052 검증은 그대로)
+      //   KNOWN_0039594 = false : 수정 후 → 설명을 비운 채 저장 → 저장되고 이력 남는지까지 검증
+      const KNOWN_0039594 = true;
+      K.설명입력 = KNOWN_0039594 ? 'auto 0039052 test' : '(비움 · 0039594 수정 확인)';
+      if (KNOWN_0039594) {
+        cy.get('input[aria-label="설명"], textarea[aria-label="설명"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().clear({ force: true }).type('auto 0039052 test', { force: true, delay: 0 });
+        cy.then(() => { K['0039594'] = '수정 전(KNOWN) — 설명 입력 후 수행 · 설명 비움 저장은 건너뜀'; ksave(); });
+      } else {
+        cy.then(() => { K['0039594'] = '수정 확인 — 설명 비운 채 저장'; ksave(); });
+      }
+      // [12-18 2차 실행 기록] 권한 체크박스는 input[aria-label=보기 · 수정] 이 메뉴 순서(점검 · root · 이력 …)대로 있음 → 첫 「보기」 = 점검 보기
+      cy.get('input[type="checkbox"][aria-label="보기"]').first().closest('.v-input').then(($v) => {
+        const row = (() => { let r = $v[0]; for (let k = 0; r && k < 4; k++) r = r.parentElement; return r; })();
+        K.권한_점검보기_줄 = tx(row).slice(0, 40); ksave();
+        const hit = $v.find('.v-input--selection-controls__ripple, label').first()[0] || $v[0];
+        cy.wrap(hit).click({ force: true });
+      });
+      cy.wait(500);
+      cy.get('input[type="checkbox"][aria-label="보기"]').first().invoke('attr', 'aria-checked').then((v) => { K.권한_점검보기 = v === 'true' ? '고름' : `(안 골라짐 ${v})`; ksave(); });
+      cy.wait(500);
+      cy.intercept({ method: /^(POST|PUT)$/, url: /\/logcatch\// }).as('g39052');
+      cy.get('button, .v-btn').filter((i, e) => vis(e) && tx(e) === '저장' && !e.closest('.v-dialog')).last().click({ force: true });
+      cy.wait(1500);
+      cy.get('body').then(($b) => { K.저장후_알림 = $b.find('.v-snack__content, .v-alert, .v-messages__message, .error--text').filter((i, e) => vis(e) && !e.closest('button')).toArray().map(tx).filter(Boolean); K.저장후_주소 = location.href; ksave(); });
+      cy.then(() => { const d = dlg(); K.저장확인창 = d.length ? tx(d[0]).slice(0, 120) : '(없음)'; ksave(); if (d.length) cy.wrap(d.find('button, .v-btn').filter((i, e) => vis(e) && /^(확인|예|저장)$/.test(tx(e))).last()[0]).click({ force: true }); });
+      cy.wait(3000);
+      cy.get('@g39052.all').then((xs) => { K.저장요청 = xs.map((x) => `${x.request.method} ${x.request.url.replace(/^https?:\/\/[^/]+/, '')} → ${x.response && x.response.statusCode}`); ksave(); });
+      goAccount();
+      // 삭제 불가 그룹(기본 그룹)은 1쪽에 있으므로 쪽을 넘기기 전에 기록
+      cy.get('body').then(($b) => {
+        // [12-18 4차 실행 화면] Viewers(소속 관리자 없음) 휴지통 활성 · 소속 관리자가 있는 그룹은 비활성 → 소속 여부로 기대값을 정함
+        K.삭제불가그룹 = groupRows($b).map((x) => { const td = x.querySelectorAll('td'); const 소속 = tx(td[2]) ? '있음' : '없음'; const st = trashOf(x) ? (offOf(trashOf(x)) ? '비활성' : '활성') : '(휴지통 없음)'; return `${tx(td[0])} | 소속 ${소속} : ${st}`; });
+        ksave();
+      });
+      seekPage(G);
+      cy.get('body').then(($b) => {
+        const r = rowOf($b, G);
+        K.추가후 = pagerOf($b); K.추가후_행 = r ? tx(r).slice(0, 120) : '(목록에 없음)';
+        const tr = r ? trashOf(r) : null;
+        K.새그룹_휴지통 = tr ? (offOf(tr) ? '비활성' : '활성') : '(못 찾음)';
+        ksave();
+        expect(r, `[0039052] 추가한 권한 그룹 ${G} 목록에 있음`).to.not.eq(undefined);
+      });
+      A.dumpScreen('D14G_1_추가후');
+      // ---- 삭제 ----
+      removeGroup('1_삭제');
+      goAccount();
+      seekPage(G);
+      cy.get('body').then(($b) => { K.삭제후 = pagerOf($b); K.삭제후_남음 = !!rowOf($b, G); ksave(); });
+      // ---- 운영 이력 ----
+      cy.visit('/logcatch/settings/admin/operatingLogs');
+      cy.wait(4000);
+      cy.get('input[aria-label="검색 대상"]').filter(':visible').click({ force: true });
+      cy.wait(800);
+      cy.get('.v-menu__content:visible').last().find('.v-list__tile__title').filter((i, e) => tx(e) === '변경 이력').first().click({ force: true });
+      cy.wait(800);
+      cy.get('body').type('{esc}');
+      cy.intercept('POST', '**/logcatch/common/com06/work-history').as('wh39052');
+      cy.get('.v-btn__content').filter((i, e) => vis(e) && /^검색/.test(tx(e))).first().click({ force: true });
+      cy.wait('@wh39052', { timeout: 30000 }).then((x) => {
+        const arr = ((x.response && x.response.body && x.response.body.resultObject) || []);
+        const mine = arr.filter((o) => JSON.stringify(o).includes(G));
+        K.운영이력 = mine.map((o) => ({ 일시: o.workDate, 발생자: o.managerInfo, 이벤트: o.eventName, 대상: o.targetName, 설명: o.comments }));
+        ksave();
+      });
+      // ---- 판정 ----
+      cy.then(() => {
+        const has = (re) => (K.운영이력 || []).some((o) => re.test(`${o.대상} ${o.설명} ${o.이벤트}`) && /admin/.test(o.발생자 || ''));
+        expect(K.새그룹_휴지통, '[0039052] 소속 계정 없는 새 그룹 휴지통 활성').to.eq('활성');
+        expect(K['1_삭제_확인창'] || '', '[0039052] 휴지통 → 「삭제하시겠습니까?」 확인창').to.match(/삭제/);
+        expect(K.삭제후_남음, '[0039052] 확인 뒤 목록에서 사라짐').to.eq(false);
+        if (K.추가후.건수 != null && K.삭제후.건수 != null) expect(K.삭제후.건수, '[0039052] 쪽 표시 건수 -1').to.eq(K.추가후.건수 - 1);
+        (K.삭제불가그룹 || []).forEach((s) => expect(s, '[0039052] 휴지통 : 소속 관리자 있음 → 비활성 · 없음 → 활성').to.match(/소속 있음 : (비활성|\(휴지통 없음\))|소속 없음 : 활성/));
+        expect(has(/Manager Role.*(Create|추가)|추가.*Manager Role/), `[0038707] 운영 이력 [Manager Role] : ${G} 추가 · 발생자 admin`).to.eq(true);
+        expect(has(/Manager Role.*(Delete|삭제)|삭제.*Manager Role/), `[0038707] 운영 이력 [Manager Role] : ${G} 삭제 · 발생자 admin`).to.eq(true);
+      });
+    });
+    after(() => { A.loginAdmin(); goAccount(); removeGroup('9_끝정리'); goAccount(); removeGroup('9_끝정리2'); perPage('5'); });
   }
 });  
 

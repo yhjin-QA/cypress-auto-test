@@ -75,7 +75,21 @@ describe('10_Depth_검출_URI 관리 일괄 등록_복합메뉴', () => {
     });
     A.dumpScreen('D10U_1_등록대기');
     cy.get('button, .v-btn').filter((i, e) => shown(e) && /일괄 저장$/.test(t(e))).first().should('not.be.disabled').click({ force: true });
-    A.confirmIfAny();
+    // [12-18 · 0038687] 1차 실행 때 결과 알림을 못 읽음(창 없음) — A.confirmIfAny 가 결과 알림까지 「확인」 으로 닫았을 수 있음
+    //   → 창이 뜰 때마다 글자를 먼저 기록하고 닫음 (최대 8초) · 「반영 · 성공」 이 든 창을 결과 알림으로 판정
+    const SAVE_DLG = [];
+    const watchDlg = (k) => cy.get('body').then(($b) => {
+      const d = $b.find('.v-dialog--active').filter((i, e) => shown(e)).last()[0];
+      if (d) {
+        const body = d.querySelector('.v-card__text') || d;
+        SAVE_DLG.push((body.innerText || '').trim());
+        const ok = [...d.querySelectorAll('.v-btn, button')].filter((e) => shown(e) && /^(확인|예|저장)$/.test(t(e))).pop();
+        if (ok) cy.wrap(ok).click({ force: true });
+        cy.wait(1000);
+      } else cy.wait(1000);
+      if (k < 8 && !SAVE_DLG.some((s) => /반영|성공/.test(s))) watchDlg(k + 1);
+    });
+    watchDlg(0);
     cy.wait('@save', { timeout: 20000 }).then((x) => {
       AUTH = authFrom(x.request.headers);
       const dh = x.response && x.response.headers && (x.response.headers.date || x.response.headers.Date);
@@ -85,6 +99,17 @@ describe('10_Depth_검출_URI 관리 일괄 등록_복합메뉴', () => {
     });
     cy.wait(2000);
     A.dumpScreen('D10U_2_일괄저장뒤');
+    // [12-18 추가 · 0038687 재발 확인] 일괄 저장 결과 알림 「서버에 반영되었습니다.(줄바꿈)성공: N건 …」 — /n · \\n 글자 없이 두 줄 (2.9.10.0 QA 확인 기준)
+    cy.then(() => {
+      const raw = SAVE_DLG.find((s) => /반영|성공/.test(s)) || '';
+      const r = { 뜬창: SAVE_DLG.map((s) => s.slice(0, 120)), 글자: raw.slice(0, 200), 구분자보임: /\/n|\\n/.test(raw), 줄수: raw.split(/\n+/).filter((s) => s.trim()).length };
+      r.판정 = !raw ? '(결과 알림 못 찾음 — 기록만)' : (!r.구분자보임 && r.줄수 >= 2 ? '재현 없음(정상)' : '재현됨(결함)');
+      note('D10U_0038687_일괄저장알림', r);
+      if (raw) {
+        expect(r.구분자보임, `[0038687] 일괄 저장 알림에 /n 글자 없음 — 「${r.글자}」`).to.eq(false);
+        expect(r.줄수, `[0038687] 일괄 저장 알림이 두 줄 이상 — 「${r.글자}」`).to.be.at.least(2);
+      }
+    });
 
     // ---------- 2. 메뉴 동기화 API ----------
     // 저장 직후 반영이 늦을 수 있어 최대 6회(5초 간격) 다시 읽는다. 키 또는 이름이 보이면 통과.
@@ -223,9 +248,12 @@ describe('10_Depth_검출_URI 관리 일괄 등록_복합메뉴', () => {
       card().find('h2').should('contain', SYS2);
     };
     const chip = () => cy.get('body').then(($b) => cy.wrap(tx(tile($b)).replace(SYS2, '').trim(), { log: false }));
+    // [12-18 · 0038687] 창 본문에 /n · \n 글자가 보이는지 함께 기록 (판정은 아래 단언에서)
+    const SEP = {};
     const okDialog = (key) => cy.get('body').then(($b) => {
       const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
       note2(key, d.length ? tx(d[0]).slice(0, 200) : '창 없음');
+      if (d.length) { const bt = (d[0].querySelector('.v-card__text') || d[0]).innerText || ''; SEP[key] = { 글자: bt.trim().slice(0, 200), 구분자보임: /\/n|\\n/.test(bt), 줄수: bt.split(/\n+/).filter((s) => s.trim()).length }; note2(`${key}_0038687`, SEP[key]); }
       const ok = d.find('button, .v-btn').filter((i, e) => vis(e) && /^(확인|예|삭제)$/.test(tx(e))).last()[0];
       if (ok) cy.wrap(ok).click({ force: true });
       cy.wait(1500);
@@ -304,6 +332,7 @@ describe('10_Depth_검출_URI 관리 일괄 등록_복합메뉴', () => {
         card().find('button, .v-btn').filter((i, e) => vis(e) && /(신규 정책 저장|정책 업데이트)$/.test(tx(e))).first().click({ force: true });
         cy.wait(1500);
         okDialog('1_저장알림');
+        cy.then(() => { if (SEP['1_저장알림']) expect(SEP['1_저장알림'].구분자보임, `[0038687] URI 관리 룰 정책 저장 알림에 /n 글자 없음 — 「${SEP['1_저장알림'].글자}」`).to.eq(false); });
         cy.then(() => {
           const w = writes.find((x) => x.m === 'POST' && new RegExp(`/menu-sync/configs/${BSN2}$`).test(x.u));
           note2('1_저장요청', w || '없음');
@@ -364,6 +393,26 @@ describe('10_Depth_검출_URI 관리 일괄 등록_복합메뉴', () => {
         cy.then(() => expect(MADE, `${SYS2} 테스트 규칙 삭제됨 (설정 API 에 BsnId ${BSN2} 없음)`).to.eq(false));
         openRule();
         chip().then((s) => { note2('3_칩', s); expect(s, `${SYS2} 목록 칩 (되돌린 뒤)`).to.include('미설정'); });
+        // [12-18 · 0038687] 정책 미설정 상태로 일괄 등록에서 이 업무시스템을 고르면 나오는 경고 — 두 줄 · /n 없음 (2.9.10.0 QA 확인 문구)
+        cy.get('.v-btn__content').filter(':visible').filter((i, e) => tx(e) === 'URI 관리 일괄 등록').first().click({ force: true });
+        cy.wait(2500);
+        cy.get('.master-system-tile', { timeout: 20000 }).filter((i, e) => vis(e) && tx(e.querySelector('.v-list__tile__title')) === SYS2).first().find('a').first().click({ force: true });
+        cy.wait(2500);
+        cy.get('body').then(($b) => {
+          const cand = $b.find('.v-dialog--active, .v-alert, .v-snack__content, .warning--text').filter((i, e) => vis(e) && /정책이 설정되어 있지 않습니다/.test(e.innerText || '')).toArray();
+          const el = cand[cand.length - 1];
+          const bt = el ? ((el.querySelector && el.querySelector('.v-card__text')) || el).innerText || '' : '';
+          const r = { 위치: el ? `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]}` : '(못 찾음)', 글자: bt.trim().slice(0, 200), 구분자보임: /\/n|\\n/.test(bt), 줄수: bt.split(/\n+/).filter((s) => s.trim()).length };
+          r.판정 = !el ? '(경고 못 찾음 — 기록만)' : (!r.구분자보임 && r.줄수 >= 2 ? '재현 없음(정상)' : '재현됨(결함)');
+          note2('4_미설정경고_0038687', r);
+          if (el) {
+            expect(r.구분자보임, `[0038687] 정책 미설정 경고에 /n 글자 없음 — 「${r.글자}」`).to.eq(false);
+            expect(r.줄수, `[0038687] 정책 미설정 경고가 두 줄 이상 — 「${r.글자}」`).to.be.at.least(2);
+          }
+          const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last();
+          const ok = d.find('button, .v-btn').filter((i, e) => vis(e) && /^(확인|닫기)$/.test(tx(e))).last()[0];
+          if (ok) cy.wrap(ok).click({ force: true });
+        });
         cy.then(() => note2('9_쓰기요청', writes.map((x) => `${x.m} ${x.u} ${x.st}`)));
       });
       cy.log('✅ [2.9.9.0] URI 관리 룰 행위구분 맵핑 → 일괄 등록 등록 대기 확인 · 설정 전체 삭제 완료');

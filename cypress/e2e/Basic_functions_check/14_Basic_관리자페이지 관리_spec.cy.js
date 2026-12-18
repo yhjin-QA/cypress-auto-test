@@ -625,8 +625,8 @@ describe('로그캐치 사이트 테스트', () => {
     // 2. 보고서 유형 검증
     cy.get('a.ellipsis').contains(/월 정기점검 보고서|Depth검증용 보고서/).should('be.visible');
 
-     // 3. 파일명 검증 (확장자 doc/pdf 둘 다 허용)
-    cy.get('a.font-weight-bold').contains(/.*(월 정기점검 보고서|Depth검증용 보고서).*\.(doc|pdf)/).should('be.visible');
+     // 3. 파일명 검증 — [12-18] Depth 06 확장자 약식(pdf·docx·xlsx·hwp 내보내기)이 돈 뒤에는 맨 위가 .hwp 일 수 있어 보고서 내보내기 확장자 모두 허용
+    cy.get('a.font-weight-bold').contains(/.*(월 정기점검 보고서|Depth검증용 보고서).*\.(docx?|pdf|xlsx|hwp|pptx)$/).should('be.visible');
 
     // 4. 처리 상태 검증
     cy.get('a.ellipsis').contains('완료').should('be.visible');
@@ -792,6 +792,7 @@ describe('로그캐치 사이트 테스트', () => {
     //돋보기 버튼 확인
     cy.get('.v-icon.fa-search').filter(':visible').should('be.visible');
     cy.log('✅ 관리 - 데이터 시각화 관리 - [차트 관리] 출력 확인 완료');
+
 
   
     // [2.9.11.0 !1814] 「통계 모듈 관리」 탭 제거 (미사용 통계 모듈 정리 · 메뉴 주소 404) → 탭이 없어야 함

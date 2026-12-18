@@ -44,7 +44,8 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     cy.task('queryMariaDB', `DELETE FROM employees WHERE emp_name = '자동화1'`).then((r) => cy.log(`🧹 after : MariaDB 자동화1 정리 ${JSON.stringify(r)}`));
   });
   
-  it('14_Depth_관리자페이지 관리_정보사용자그룹관리 자동화 시나리오', () => {
+  // [12-18] --env D14_READONLY=1 이면 인사연동(사용자 생성 · 플랜 실행)하는 이 시나리오는 건너뛰고 아래 조회 전용 시나리오만 실행
+  (Cypress.env('D14_READONLY') ? it.skip : it)('14_Depth_관리자페이지 관리_정보사용자그룹관리 자동화 시나리오', () => {
 
 
     // ==========================================
@@ -545,6 +546,118 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         expect(R.취소단추, '(정리) 「취소」 단추로 추가 패널 닫음').to.eq(true);
         expect(R.아이디_비운채이동.입력값, '(준비) 아이디 칸을 비웠음').to.eq('');
         expect(R.아이디_비운채이동.메시지.join(' '), '[!1665] 비운 채 이동하면 필수 오류 유지').to.match(/필수/);
+      });
+    });
+
+    // ==========================================
+    // [12-18 추가 · 0038722 재발 확인] 사용자 상세 소속 · 「인사 연동 포함」 표시 (조회만 — 저장 안 누름)
+    //   예전 결함 : 사용자 상세에서 소속이 비고 토글이 모두 꺼짐 · 연달아 누르면 앞 사용자 부서가 남음 · Console TypeError (reading 'groupId')
+    //   목록 위 3명을 차례로 눌러 상세 응답(userGroupList · syncActive)과 화면 소속 · 토글을 비교, 기록 cypress/probe/D14U_0038722.json
+    //   첫 실행은 화면 구조 기록 겸 — 소속 칸 · 토글을 못 찾으면 실패시키지 않고 기록만
+    // ==========================================
+    it('[0038722] 사용자 상세 — 소속 · 인사 연동 포함 표시 = 상세 응답 (조회만)', { retries: 0 }, () => {
+      const Q = { 시각: new Date().toISOString(), 사용자: [] };
+      const save = () => cy.writeFile('cypress/probe/D14U_0038722.json', Q, { log: false });
+      const findUser = (o, d = 0) => {
+        if (!o || typeof o !== 'object' || d > 5) return null;
+        if (Array.isArray(o.userGroupList)) return o;
+        for (const k of Object.keys(o)) { const r = findUser(o[k], d + 1); if (r) return r; }
+        return null;
+      };
+      A.ignoreErrors();
+      A.loginAdmin();
+      cy.intercept('GET', '**/logcatch/**').as('g');
+      goPage();
+      cy.window().then((w) => cy.spy(w.console, 'error').as('cerr'));
+      cy.wait(1500);
+      const rowsNow = ($b) => $b.find('table tbody tr').filter((i, e) => vis(e) && !e.closest('.v-dialog') && e.querySelector('a.font-weight-bold')).toArray();
+      // [12-18 2차] 사용자를 누르면 목록이 접히고 상세만 보임 → 가운데 ⇄ 단추로 목록 다시 펼침
+      //   오라클 인사연동 사용자는 소속 그룹이 현재 트리에 없어 상세 조회가 400 No Data Found (윤호 확인 : 결함 아님 · 데이터 상태)
+      //   → [12-18 윤호 안내] MariaDB 인사연동 사용자(박인사 · 김영업 · 사원_1 …)를 이름으로 골라 비교, 400 이면 관찰로만 기록
+      const TARGETS = ['박인사', '김영업', '사원_1'];
+      // [12-18 윤호 확인] 상세가 열리면 목록이 접힘 → 왼쪽 트리 「전체」 또는 저장 · 취소로 목록 복귀 (⇄ 단추는 목록 복귀 아님)
+      //   저장 · 취소를 누르지 않으려고 트리 「전체」를 누름
+      const showList = () => cy.get('body').then(($b) => {
+        if (rowsNow($b).length) return;
+        // [12-18 윤호 안내] 목록 복귀는 상세 아래 「취소」 (저장하지 않고 닫음) — 왼쪽 트리는 vue-treeselect 라 「전체」 찾기가 흔들려 취소로 바꿈
+        const c = $b.find('button, .v-btn').filter((i, e) => vis(e) && tx(e) === '취소' && !e.closest('.v-dialog')).last()[0];
+        Q.목록복귀 = c ? '상세 아래 「취소」' : '(「취소」 못 찾음)';
+        if (c) { cy.wrap(c).click({ force: true }); cy.wait(2500); }
+        // 취소 뒤 확인창이 뜨면 기록하고 닫음(확인 안 누름)
+        cy.get('body').then(($d) => { const dlg = $d.find('.v-dialog--active').filter((i, e) => vis(e))[0]; if (dlg) { Q.취소후_확인창 = tx(dlg).slice(0, 120); save(); } });
+        const wait = (k) => cy.get('body').then(($c) => {
+          if (rowsNow($c).length || k >= 6) {
+            if (!rowsNow($c).length) { Q.복귀후_행없음 = true; A.dumpScreen('D14U_0038722_복귀후'); save(); }
+            return;
+          }
+          cy.wait(1000); wait(k + 1);
+        });
+        wait(0);
+      });
+      const tryRow = (ix) => {
+        if (ix >= TARGETS.length) return;
+        showList();
+        cy.get('body').then(($b) => {
+          const r = rowsNow($b).find((tr) => tx(tr.querySelector('a.font-weight-bold')) === TARGETS[ix]);
+          if (!r) { Q[`행없음_${TARGETS[ix]}`] = `목록 첫 쪽에 없음 (행 ${rowsNow($b).length}개)`; save(); cy.then(() => tryRow(ix + 1)); return; }
+          const a = r.querySelector('a.font-weight-bold');
+          const who = tx(a);
+          cy.get('@g.all').then((xs) => cy.wrap(xs.length, { log: false }).as('n0'));
+          cy.wrap(a).click({ force: true });
+          cy.wait(2500);
+          cy.get('@n0').then((n0) => cy.get('@g.all').then((xs) => {
+            const det = xs.slice(n0).filter((x) => /\/common\/com09\/user\?/.test(x.request.url)).pop();
+            const st = det && det.response ? det.response.statusCode : null;
+            const resp = det && det.response ? findUser(det.response.body) : null;
+            cy.get('body').then(($c) => {
+              // 소속 칸은 aria-label 이 없음 → label 글자 「소속」 인 v-select
+              // [12-18 윤호 스크린샷] 값이 있으면 「소속」 라벨 없이 칩(「기획그룹 ×」 「전략기획팀 ×」)만 보임, 값이 없으면 「소속」 라벨
+              //   → 상세 패널의 선택 칸 중 칩이 있는 칸, 없으면 「소속」 라벨 칸
+              const selects = $c.find('.v-select').filter((i, e) => vis(e) && !e.closest('.v-dialog') && !e.closest('.v-menu__content')).toArray();
+              const lbOf = (e) => tx(e.querySelector('label'));
+              // [12-18 3차] 소속 칸은 v-select 가 아님(직급 · 고용 형태 · IP · 조건만 v-select) → 칩이 있는 vue-treeselect 도 찾음
+              const trees = $c.find('.vue-treeselect').filter((i, e) => vis(e) && !e.closest('.v-dialog') && !e.closest('.v-menu__content')).toArray();
+              // [12-18 4차] 왼쪽 소속 트리도 vue-treeselect(선택값 「전체」) → 여러 값 칩(multi-value)이 있는 칸만 소속 칸으로 봄
+              const tsel = trees.find((e) => e.querySelector('.vue-treeselect__multi-value-item')) || null;
+              const sel = tsel || selects.find((e) => e.querySelector('.v-chip')) || selects.find((e) => /^소속/.test(lbOf(e))) || null;
+              const shown = !sel ? null : tsel
+                ? [...tsel.querySelectorAll('.vue-treeselect__multi-value-label')].map(tx).filter(Boolean)
+                : [...sel.querySelectorAll('.v-chip')].map((c) => tx(c.querySelector('.v-chip__content') || c).replace(/\s*(close|cancel|clear|×)\s*$/i, '').trim()).filter(Boolean);
+              if (!sel) {
+                Q[`상세선택칸_${TARGETS[ix]}`] = selects.map((e) => `${lbOf(e)} | ${tx(e).slice(0, 60)}`);
+                // 칩 글자 「기획그룹」 을 가진 요소의 class 경로 기록 (다음 수정용)
+                const g0 = resp && resp.userGroupList[0] ? resp.userGroupList[0].groupName : '';
+                const hit = g0 ? $c.find('*').filter((i, e) => vis(e) && tx(e) === g0 && !e.closest('.v-treeview, .tree-wrap')).toArray().slice(0, 3) : [];
+                Q[`칩위치_${TARGETS[ix]}`] = hit.map((e) => { const path = []; let n = e; for (let k = 0; n && k < 6; k++, n = n.parentElement) path.push(`${n.tagName.toLowerCase()}.${String(n.className).trim().split(/\s+/).slice(0, 2).join('.')}`); return path.join(' < '); });
+              }
+              const lab = $c.find('label').filter((i, e) => vis(e) && /인사\s*연동/.test(tx(e)))[0];
+              const sw = lab ? (lab.closest('.v-input') || lab.parentElement).querySelector('input') : null;
+              const swOn = sw ? (sw.getAttribute('aria-checked') || String(sw.checked)) : null;
+              const groups = resp ? resp.userGroupList.map((g) => g.groupName) : null;
+              const u = { 누른사용자: who, 응답상태: st, 응답_소속: groups, 응답_syncActive: resp ? resp.syncActive : null, 화면_소속: shown, 화면_토글: swOn };
+              if (st !== 200) u.관찰 = `상세 조회 ${st} — ${JSON.stringify(det && det.response && det.response.body).slice(0, 100)}`;
+              u.판정_소속 = (groups && groups.length && shown) ? (groups.every((g) => shown.join(' ').includes(g)) ? '재현 없음(정상)' : '재현됨(결함)') : '(비교 못함)';
+              u.판정_토글 = (resp && swOn != null) ? ((String(swOn) === 'true') === (Number(resp.syncActive) === 1) ? '재현 없음(정상)' : '재현됨(결함)') : '(비교 못함)';
+              Q.사용자.push(u); save();
+              cy.log(`📝 [0038722] ${who} (${st}) : 소속 ${u.판정_소속} · 토글 ${u.판정_토글}`);
+            });
+          }));
+          cy.then(() => tryRow(ix + 1));
+        });
+      };
+      tryRow(0);
+      cy.get('@cerr').then((s) => {
+        const errs = s.getCalls().map((c) => c.args.map((a) => (a && a.message) || String(a)).join(' ')).filter((m) => /groupId|computedUser/.test(m));
+        Q.Console_groupId오류 = errs.slice(0, 3); save();
+        expect(errs, "[0038722] Console TypeError (reading 'groupId')").to.deep.eq([]);
+      });
+      cy.then(() => {
+        save();
+        expect(Q.사용자.filter((u) => u.응답상태 === 200).length, '(준비) 상세 응답 200 인 사용자 수 — 0 이면 목록 펼침 · 대상 사용자 확인 필요').to.be.greaterThan(0);
+        Q.사용자.forEach((u) => {
+          if (u.판정_소속 !== '(비교 못함)') expect(u.판정_소속, `[0038722] ${u.누른사용자} 소속 화면 ${JSON.stringify(u.화면_소속)} ⊇ 응답 ${JSON.stringify(u.응답_소속)}`).to.eq('재현 없음(정상)');
+          if (u.판정_토글 !== '(비교 못함)') expect(u.판정_토글, `[0038722] ${u.누른사용자} 인사 연동 포함 토글 = syncActive ${u.응답_syncActive}`).to.eq('재현 없음(정상)');
+        });
       });
     });
   }

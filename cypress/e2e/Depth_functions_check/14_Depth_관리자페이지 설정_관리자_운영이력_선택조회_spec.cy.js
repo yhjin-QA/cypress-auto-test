@@ -105,4 +105,66 @@ describe('14_Depth_관리자페이지 설정_관리자_운영이력_선택조회
     chosen('검색 대상 「시스템 이벤트」로 되돌린 뒤 이벤트 (초기화 유지)', []);
     cy.log('✅ [2.9.8.0 !1290] 검색 대상 변경 시 이벤트 초기화');
   });
+
+  // [12-18 추가 · 0038707 재발 확인 · 조회만] 이상행위 정책 · 프로파일링 정책 변경이 운영 이력에 발생자와 함께 남는지 · anomaly_policy 작업자 ID 가 0 이 아닌지
+  //   (2.9.10.0 · 2.9.11.0 .51 확인 Pass 기준) 정책 데이터는 만들지 않고, 매일 도는 08 이상행위 정책 수명주기 스크립트가 남긴 최근 7일 이력을 읽음
+  //   1. 운영 이력 : 검색 대상 「변경 이력」 · 기본 기간(최근 7일) → 대상 「[Anomaly Policy]」 행이 있고 발생자가 비어 있지 않음
+  //   2. DB : logcatch.anomaly_policy 최근 10건(id 큰 순) created_by · updated_by 가 0 이 아님
+  //   권한 그룹([Manager Role]) 추가 · 삭제 기록은 권한 그룹을 만들고 지워야 해서 3단계(권한 · 계정)에서 따로 넣음
+  //   첫 실행은 응답 구조 기록 겸 — cypress/probe/D14S_0038707.json
+  it('[0038707] 운영 이력 — 이상행위 정책 · 프로파일링 변경 기록 · anomaly_policy 작업자 ID (조회만)', { retries: 0 }, () => {
+    const R = { 시각: new Date().toISOString() };
+    const rsave = () => cy.writeFile('cypress/probe/D14S_0038707.json', R, { log: false });
+    cy.visit('/logcatch/settings/admin/operatingLogs');
+    cy.wait(4000);
+    cy.contains('.c-headline', '검색 조건', { timeout: 15000 }).should('exist');
+    cy.get('input[aria-label="검색 대상"]').filter(':visible').click({ force: true });
+    cy.wait(800);
+    cy.get('.v-menu__content:visible').last().find('.v-list__tile__title').then(($o) => {
+      R.검색대상목록 = $o.toArray().map(t); rsave();
+      const pick = $o.filter((i, e) => t(e) === '변경 이력')[0] || $o.filter((i, e) => t(e) === '전체')[0];
+      R.고른검색대상 = pick ? t(pick) : '(못 찾음)'; rsave();
+      if (pick) cy.wrap(pick).click({ force: true });
+    });
+    cy.wait(1000);
+    cy.get('body').type('{esc}');
+    cy.intercept('POST', '**/logcatch/common/com06/work-history').as('wh38707');
+    cy.get('.v-btn__content').filter((i, e) => shown(e) && /^검색/.test(t(e))).first().click({ force: true });
+    cy.wait('@wh38707', { timeout: 30000 }).then((x) => {
+      const body = (x.response && x.response.body) || {};
+      const list = body.resultObject || body.data || body.list || [];
+      const arr = Array.isArray(list) ? list : (list.content || list.list || []);
+      R.요청본문 = x.request.body; R.응답상태 = x.response && x.response.statusCode; R.code = body.code; R.건수 = arr.length;
+      R.행키 = arr[0] ? Object.keys(arr[0]) : [];
+      const s = (o) => JSON.stringify(o);
+      const pol = arr.filter((o) => /\[Anomaly Policy\]/.test(s(o)));
+      const prof = arr.filter((o) => /\[Anomaly Profile\]/.test(s(o)));
+      R.정책행 = pol.slice(0, 5); R.정책행수 = pol.length; R.정책행_발생자API = pol.map((o) => o.managerInfo); R.프로파일행수 = prof.length; R.프로파일행 = prof.slice(0, 3);
+      rsave();
+    });
+    cy.wait(1500);
+    cy.get('body').then(($b) => {
+      const rows = $b.find('tbody tr').filter((i, e) => shown(e) && e.querySelectorAll('td').length > 3).toArray();
+      // [12-18 1차 실행] 머리글이 「arrow_upward 발생자」 (정렬 아이콘 글자 포함) → 아이콘 글자를 떼고 비교
+      const th = $b.find('thead th').filter((i, e) => shown(e)).toArray().map((e) => t(e).replace(/arrow_(upward|downward)/g, '').trim());
+      const iWho = th.findIndex((h) => h === '발생자');
+      const pol = rows.filter((r) => /\[Anomaly Policy\]/.test(t(r)));
+      R.화면_머리 = th; R.화면_정책행 = pol.slice(0, 5).map((r) => t(r).slice(0, 160));
+      R.화면_정책행_발생자 = pol.map((r) => (iWho >= 0 ? t(r.querySelectorAll('td')[iWho]) : '?')).slice(0, 10);
+      rsave();
+      A.dumpScreen('D14S_0038707_운영이력');
+    });
+    // DB : 최근 anomaly_policy 작업자 ID
+    cy.task('queryPostgresDB', 'select id, name, created_by, updated_by from logcatch.anomaly_policy order by id desc limit 10', { timeout: 60000 }).then((rows) => {
+      R.DB_최근정책 = rows; rsave();
+      cy.then(() => {
+        expect(R.응답상태, '운영 이력 검색 응답').to.be.within(200, 299);
+        expect(R.정책행수 + (R.화면_정책행 || []).length, '[0038707] 최근 7일 운영 이력에 [Anomaly Policy] 기록 (08 정책 수명주기 실행분)').to.be.greaterThan(0);
+        (R.정책행_발생자API || []).forEach((w) => expect(String(w || ''), '[0038707] [Anomaly Policy] 행 발생자 (응답 managerInfo)').to.not.match(/^(|0|-|null|undefined)$/));
+        (R.화면_정책행_발생자 || []).forEach((w) => expect(w, '[0038707] [Anomaly Policy] 행 발생자 (화면)').to.not.match(/^(|0|-|\?)$/));
+        const zero = (rows || []).filter((r) => Number(r.created_by) === 0 || Number(r.updated_by) === 0);
+        expect(zero.map((r) => `${r.id}:${r.name}`), '[0038707] 최근 anomaly_policy 10건 중 created_by · updated_by 가 0 인 정책').to.deep.eq([]);
+      });
+    });
+  });
 });

@@ -58,6 +58,8 @@ const dateInputs = () =>
 
 /**코드 시작  */
 describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
+  // [12-18] --env ONLY_0036809=1 이면 0036809 시나리오만 실행 (나머지는 건너뜀 — 통합 스펙 전체가 길어서)
+  beforeEach(function () { if (Cypress.env('ONLY_0036809') && !/0036809/.test(this.currentTest.title)) this.skip(); });
   
   it('02_Depth_이력_접속기록이력_통합 자동화 시나리오', () => {
 
@@ -1891,6 +1893,202 @@ cy.get('.v-dialog--active').within(() => {
         expect(R.복귀URI, '[39254] 다른 메뉴에 다녀온 뒤 URI 조건 유지').to.eq('/crm');
       });
     });
+  }
+
+  // ==========================================
+  // [12-18 추가 · 0036809 재발 확인] 통합 처리창 메뉴 설정 「수집 제외」 체크/해제 → 검출 > 검출 메뉴 관리 > URI 관리 「수집 제외」 아이콘 남색(적용)/빨간색(미적용)
+  //   대상 : WebSphere_IBM_Liberty_CRM고객관리 · /crm/api_tester.jsp (메뉴 미등록 · 스크립트가 쓰지 않는 URI — 윤호 확인)
+  //   태스크 재기동 안 함(실제 수집 차단은 LogCollector 재기동 뒤라 생기지 않음) · 시작 전 · 끝에 URI 관리에서 남색이면 「URI 수집 재개」 로 되돌림
+  //   기록 cypress/probe/D02X_0036809.json
+  // ==========================================
+  {
+    const A = require('../../support/anomaly');
+    const URI = '/crm/api_tester.jsp';
+    const SYS = 'WebSphere_IBM_Liberty_CRM고객관리';
+    const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+    const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+    const X = { 시각: new Date().toISOString() };
+    const xsave = () => cy.writeFile('cypress/probe/D02X_0036809.json', X, { log: false });
+    const topDlg = () => Cypress.$('.v-dialog--active').filter((i, e) => vis(e)).last();
+    // 아이콘 색 : 빨간 계열이면 미적용, 파랑 계열이면 적용
+    const colorOf = (el) => { const c = getComputedStyle(el).color; const m = c.match(/\d+/g) || []; const [r, g, b] = m.map(Number); return { c, 상태: r > b ? '미적용(빨간색)' : '적용(남색)' }; };
+
+    // ---- URI 관리 : 검색 → SYS 행 수집 제외 아이콘 ----
+    const uriPage = () => {
+      cy.visit('/logcatch/com/siteMap');
+      cy.wait(3000);
+      cy.contains('button', '검출').click({ force: true });
+      cy.wait(1500);
+      cy.get('.v-list__tile__title').filter((i, e) => vis(e) && tx(e) === '검출 메뉴 관리').first().click({ force: true });
+      cy.wait(3500);
+      cy.get('.v-btn__content, button.tab-btn').filter((i, e) => vis(e) && tx(e) === 'URI 관리').first().click({ force: true });
+      cy.wait(3000);
+      cy.get('body').then(($b) => {
+        const ins = $b.find('input[type="text"]').filter((i, e) => vis(e.closest('.v-input') || e) && !e.readOnly && !e.closest('.v-select')).toArray();
+        X.URI관리_입력칸 = ins.map((e) => e.getAttribute('aria-label') || tx((e.closest('.v-input') || e).querySelector('label')) || e.placeholder || '?'); xsave();
+        const u = ins.find((e) => /URI/.test(e.getAttribute('aria-label') || tx((e.closest('.v-input') || e).querySelector('label')) || e.placeholder || '')) || ins[ins.length - 1];
+        // [12-18 2차 실행] 검색값은 들어갔는데 목록이 거르지 않은 채(리눅스_배송관리 …) → 값 확정(blur) 뒤 검색 단추 · 그래도 안 거르면 Enter
+        cy.wrap(u).click({ force: true }).clear({ force: true }).type(URI, { force: true }).blur();
+      });
+      cy.wait(500);
+      cy.get('button, .v-btn').filter((i, e) => vis(e) && /^검색/.test(tx(e)) && !e.closest('.v-dialog')).first().click({ force: true });
+      cy.wait(3000);
+      cy.get('body').then(($b) => {
+        const rows = $b.find('tbody tr').filter((i, e) => vis(e)).toArray();
+        if (rows.length && rows.every((r) => (r.textContent || '').includes(URI))) return;
+        cy.get('input[aria-label="URI 주소"]').filter((i, e) => vis(e.closest('.v-input') || e)).first().type('{enter}', { force: true });
+        cy.wait(3000);
+      });
+      // [12-18 1차 실행] 행을 못 찾음 → 검색 뒤 화면 기록
+      cy.get('body').then(($b) => { X.URI관리_검색값 = ($b.find('input[aria-label="URI 주소"]').filter((i, e) => vis(e.closest('.v-input') || e))[0] || {}).value; X.URI관리_행 = $b.find('tbody tr').filter((i, e) => vis(e)).toArray().slice(0, 6).map((r) => [...r.querySelectorAll('td')].map(tx).join(' | ')); xsave(); });
+      A.dumpScreen('D02X_URI관리');
+    };
+    const uriIcon = (tag) => cy.get('body').then(($b) => {
+      const row = $b.find('tbody tr').filter((i, e) => vis(e) && (e.textContent || '').includes(SYS) && (e.textContent || '').includes(URI))[0];
+      const cells = row ? [...row.querySelectorAll('td')] : [];
+      const ic = cells.length ? cells[cells.length - 1].querySelector('i, button, .v-icon') : null;
+      X[`${tag}_URI관리`] = row ? (ic ? colorOf(ic) : '(아이콘 못 찾음)') : '(행 못 찾음)'; xsave();
+      return cy.wrap({ row, ic, 상태: ic ? colorOf(ic).상태 : null }, { log: false });
+    });
+    // 남색이면 「URI 수집 재개」 → 확인
+    const resumeIfOn = (tag) => {
+      uriPage();
+      uriIcon(`${tag}_전`).then((r) => {
+        if (!r.ic || r.상태 !== '적용(남색)') return;
+        cy.wrap(r.ic).click({ force: true });
+        cy.wait(1200);
+        cy.then(() => {
+          const d = topDlg();
+          X[`${tag}_재개창`] = d.length ? tx(d[0]).slice(0, 120) : '(창 없음)'; xsave();
+          if (d.length && /수집 재개/.test(tx(d[0]))) cy.wrap(d.find('button, .v-btn').filter((i, e) => vis(e) && tx(e) === '확인').last()[0]).click({ force: true });
+        });
+        cy.wait(2500);
+        uriPage();
+        uriIcon(`${tag}_후`);
+      });
+    };
+
+    // ---- 통합 : 10월 1일부터 · URI 검색 → SYS 행 처리창 → 메뉴 설정 → 수집 제외 체크/해제 → 저장 ----
+    const setExclude = (on, tag) => {
+      cy.visit('/logcatch/record/accessLog/comprehensiveLog');
+      cy.wait(4000);
+      cy.get('.v-input__icon--prepend-inner i.material-icons').filter((i, e) => vis(e) && tx(e) === 'event').first().click({ force: true });
+      cy.wait(1000);
+      cy.get('.menuable__content__active').find('.v-date-picker-header__value button').click({ force: true });
+      cy.pickerYear(2026);
+      cy.get('.v-date-picker-table--month').filter(':visible').contains(/^10월$/).click({ force: true });
+      cy.get('.v-date-picker-table').filter(':visible').contains('.v-btn__content', /^1일?$/).closest('.v-btn').click({ force: true });
+      cy.get('body').type('{esc}');
+      cy.wait(500);
+      // [12-18 윤호 화면 확인] 업무시스템 「WebSphere_IBM_Liberty_CRM고객관리」 까지 고르면 그 행 1건만 나옴 → 업무시스템도 고름
+      // [12-18 4차 실행] 두 번째로 열면 저장된 검색 조건 때문에 업무시스템 칩(WebSphere…)이 이미 들어 있고 입력칸이 가려짐 → 칩이 있으면 고르지 않음
+      // [12-18 5차 실행] 첫 input[aria-label=업무시스템] 이 화면 밖(숨은) 것이라 메뉴가 안 열림 → 화면에 보이는 v-input(입력칸이 가려져도 상자는 보임)을 고름
+      cy.get('body').then(($b) => Cypress.$($b.find('input[aria-label="업무시스템"]').toArray().map((e) => e.closest('.v-input')).filter((v) => v && vis(v) && !v.closest('.v-dialog'))[0])).then(($v) => {
+        X[`${tag}_업무시스템칸`] = $v.length ? '찾음' : '(못 찾음)';
+        const chips = $v.find('.v-chip').toArray().map(tx);
+        X[`${tag}_업무시스템칩`] = chips; xsave();
+        if (chips.length === 1 && /WebSphere_IBM/.test(chips[0])) return;
+        cy.wrap($v.find('.v-input__slot')[0]).click({ force: true });
+        cy.wait(1000);
+        cy.get('.v-menu__content').filter(':visible').last().find('.v-list__tile__title').filter((i, e) => tx(e) === SYS).first().scrollIntoView().closest('.v-list__tile').click({ force: true });
+        cy.get('body').type('{esc}');
+        cy.wait(500);
+      });
+      // [12-18 2차 실행] 처음 화면을 열 때 나간 조회(오늘 하루)를 검색 결과로 읽었고, 화면에는 URI 조건이 빠진 행(/crm/index.js)만 보임
+      //   → URI 칸은 입력 뒤 blur 로 값 확정 · 조회 감시는 「검색」 누르기 직전에 걸어 그 뒤 요청만 읽음
+      cy.get('input[aria-label="URI 주소"]').filter(':visible').first().click({ force: true }).clear({ force: true }).type(URI, { force: true }).blur();
+      cy.wait(500);
+      cy.get('input[aria-label="URI 주소"]').filter(':visible').first().invoke('val').then((v) => { X[`${tag}_URI칸값`] = v; xsave(); });
+      // [12-18 3차 실행 · 윤호 네트워크 확인] 손으로 검색하면 privacyChk=false 로 1건, 자동화 브라우저는 privacyChk=true 로 0건
+      //   (이 스펙의 다른 시나리오 openRow 도 같은 이유로 privacyChk=true → false 로 바꿔 보냄) → 같은 방식 · 「개인정보」 토글 상태는 기록
+      cy.get('body').then(($b) => { const lab = $b.find('label').filter((i, e) => vis(e) && tx(e) === '개인정보')[0]; const inp = lab ? (lab.closest('.v-input') || lab.parentElement).querySelector('input') : null; X[`${tag}_개인정보토글`] = inp ? (inp.getAttribute('aria-checked') || String(inp.checked)) : '(못 찾음)'; xsave(); });
+      cy.intercept('GET', /\/api\/v1\/access-log\?/, (req) => { if (/privacyChk=true/.test(req.url)) { X[`${tag}_privacyChk바꿈`] = true; req.url = req.url.replace('privacyChk=true', 'privacyChk=false'); } }).as(`x${tag}`);
+      cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').click({ force: true });
+      cy.wait(`@x${tag}`, { timeout: 40000 }).then((x) => { X[`${tag}_통합요청`] = decodeURIComponent(x.request.url.replace(/^https?:\/\/[^/]+/, '')).slice(0, 260); X[`${tag}_통합API행`] = ((x.response && x.response.body && x.response.body.resultObject) || []).map((y) => `${y.accessDate} ${y.bsnName || y.bsnId} ${y.uri}`).slice(0, 15); xsave(); });
+      cy.wait(3000);
+      cy.get('body').then(($b) => { X[`${tag}_통합화면행`] = $b.find('tbody tr').filter((i, e) => vis(e) && !e.closest('.v-dialog')).toArray().slice(0, 15).map((r) => tx(r).slice(0, 90)); xsave(); });
+      A.dumpScreen(`D02X_통합_${tag}`);
+      cy.get('body').then(($b) => {
+        const row = $b.find('tbody tr').filter((i, e) => vis(e) && !e.closest('.v-dialog') && /WebSphere/.test(e.textContent || '') && (e.textContent || '').includes(URI) && e.querySelector('i.g.g-IConfig'))[0];
+        X[`${tag}_통합행`] = row ? tx(row).slice(0, 160) : '(행 못 찾음)'; xsave();
+        expect(row, `[0036809] 통합에 ${SYS} · ${URI} 행 (처리 ⚙)`).to.not.eq(undefined);
+        cy.wrap(row.querySelector('i.g.g-IConfig')).click({ force: true });
+      });
+      cy.wait(4500);
+      // [12-18 6차 실행] 처리창 내용이 늦게 그려질 때 「수집 제외」 가 없다고 보고 「메뉴 설정」 을 눌러 오히려 접힘 → 머리글이 뜰 때까지 기다리고,
+      //   「수집 제외」 가 보일 때까지 머리글 누르기를 최대 3번 (매번 2초 기다려 확인)
+      cy.get('body', { timeout: 20000 }).should(($b) => expect($b.find('.v-dialog--active span.sub-title-title').filter((i, e) => vis(e) && /메뉴 설정/.test(tx(e))).length, '처리창 「메뉴 설정」 머리글').to.be.greaterThan(0));
+      cy.wait(1500);
+      const openMenuSet = (k) => cy.then(() => {
+        const d = topDlg();
+        if (d.find('label').filter((i, e) => vis(e) && tx(e) === '수집 제외').length) { X[`${tag}_메뉴설정펼침`] = `${k}번 누름`; xsave(); return; }
+        if (k >= 3) { X[`${tag}_메뉴설정펼침`] = '(3번 눌러도 수집 제외 안 보임)'; A.dumpScreen(`D02X_처리창_${tag}`); xsave(); return; }
+        // [12-18 7차 · 윤호 확인] 업무시스템에 URI 관리 룰이 「설정됨」 이면 처리창이 「업무시스템 단위 규칙」 으로 열려 수집 제외 칸이 없음
+        //   → 오른쪽 위 「URI 단위 규칙」 을 눌러 같은 창 안에서 바꾸면 「수집 제외」 · 「의심 과정 통과」 가 보임 (저장 전까지는 화면 전환만)
+        const uriRule = d.find('button, .v-btn, .v-btn-toggle > *').filter((i, e) => vis(e) && /URI 단위 규칙$/.test(tx(e)))[0];
+        if (uriRule && k === 0) { X[`${tag}_URI단위규칙`] = '누름'; xsave(); cy.wrap(uriRule).click({ force: true }); cy.wait(2000); openMenuSet(k + 1); return; }
+        const t1 = d.find('span.sub-title-title').filter((i, e) => /메뉴 설정/.test(tx(e)))[0];
+        if (t1) cy.wrap(t1).click({ force: true });
+        cy.wait(2000);
+        openMenuSet(k + 1);
+      });
+      openMenuSet(0);
+      cy.then(() => {
+        const d = topDlg();
+        const lab = d.find('label').filter((i, e) => vis(e) && tx(e) === '수집 제외')[0];
+        const inp = lab ? (lab.closest('.v-input') || lab.parentElement).querySelector('input') : null;
+        const now = inp ? (inp.getAttribute('aria-checked') || String(inp.checked)) === 'true' : null;
+        X[`${tag}_처리창_수집제외_처음`] = now; xsave();
+        expect(lab, '[0036809] 처리창 메뉴 설정 「수집 제외」').to.not.eq(undefined);
+        if (now !== on) { cy.wrap(lab).click({ force: true }); cy.wait(800); }
+      });
+      cy.then(() => {
+        const d = topDlg();
+        // 메뉴 설정 카드의 「저장」 (오탐/확정 카드에도 저장이 있어 「수집 제외」 가 든 카드 안에서 찾음)
+        const lab = d.find('label').filter((i, e) => vis(e) && tx(e) === '수집 제외')[0];
+        let card = lab; while (card && !(card.querySelector && [...card.querySelectorAll('button, .v-btn')].some((b) => vis(b) && tx(b) === '저장'))) card = card.parentElement;
+        const sv = card ? [...card.querySelectorAll('button, .v-btn')].filter((b) => vis(b) && tx(b) === '저장')[0] : null;
+        X[`${tag}_저장단추`] = !!sv; xsave();
+        expect(sv, '[0036809] 메뉴 설정 「저장」').to.not.eq(null);
+        cy.wrap(sv).click({ force: true });
+      });
+      cy.wait(1500);
+      // 저장 확인창 · 결과 알림 : 글자 기록하고 확인
+      const ack = (k) => cy.get('body').then(($b) => {
+        const all = $b.find('.v-dialog--active').filter((i, e) => vis(e)).toArray();
+        const d = all[all.length - 1];
+        if (!d || /api_tester\.jsp/.test(tx(d).slice(0, 40))) return; // 처리창 자체면 멈춤
+        X[`${tag}_알림${k}`] = tx(d).slice(0, 160); xsave();
+        const ok = [...d.querySelectorAll('button, .v-btn')].filter((b) => vis(b) && /^(확인|예)$/.test(tx(b))).pop();
+        if (ok) { cy.wrap(ok).click({ force: true }); cy.wait(1500); if (k < 3) ack(k + 1); }
+      });
+      ack(1);
+      cy.then(() => {
+        const d = topDlg();
+        if (!d.length) return;
+        const x = d.find('i.v-icon').filter((i, e) => vis(e) && tx(e) === 'close')[0] || d.find('button, .v-btn').filter((i, e) => vis(e) && tx(e) === '닫기')[0];
+        if (x) cy.wrap(x).click({ force: true });
+        cy.wait(1000);
+      });
+    };
+
+    it('[0036809] 통합 메뉴 설정 수집 제외 체크/해제 → URI 관리 수집 제외 아이콘 반영 (되돌림)', { retries: 0 }, () => {
+      A.ignoreErrors();
+      A.loginAdmin();
+      resumeIfOn('0_시작전정리');
+      setExclude(true, '1_체크');
+      uriPage();
+      uriIcon('1_체크후').then((r) => { X.판정_체크 = r.상태 === '적용(남색)' ? '재현 없음(정상) 남색' : `재현됨(결함) ${r.상태}`; xsave(); });
+      setExclude(false, '2_해제');
+      uriPage();
+      uriIcon('2_해제후').then((r) => { X.판정_해제 = r.상태 === '미적용(빨간색)' ? '재현 없음(정상) 빨간색' : `재현됨(결함) ${r.상태}`; xsave(); });
+      cy.then(() => {
+        expect(X.판정_체크, '[0036809] 통합에서 수집 제외 체크 → URI 관리 남색(적용)').to.match(/^재현 없음/);
+        expect(X.판정_해제, '[0036809] 통합에서 수집 제외 해제 → URI 관리 빨간색(미적용)').to.match(/^재현 없음/);
+      });
+    });
+    // 도중에 멈춰도 수집 제외가 남지 않게
+    after(() => { A.loginAdmin(); resumeIfOn('9_끝정리'); });
   }
 });  
 

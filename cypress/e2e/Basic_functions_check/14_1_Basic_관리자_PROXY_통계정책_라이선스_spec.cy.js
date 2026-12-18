@@ -242,6 +242,52 @@ describe('14_1_Basic_관리자_PROXY_통계정책_라이선스', () => {
     });
   });
 
+  // [12-18 추가] 차트 관리 쪽 넘김 (0038782 「(!525) 차트관리 리스트 페이지네이션 오류」 재발 확인) — 조회 · 쪽 넘김만
+  //   (14_Basic 의 데이터 시각화 관리 구간은 주석 처리돼 있어 이쪽에 둠)
+  it('차트 관리 — 쪽 표시 · 다음 쪽 번호 이어짐 (0038782)', { retries: 0 }, () => {
+    admin('관리', '데이터 시각화 관리');
+    tab('차트 관리');
+    cy.contains('.c-headline', '차트 목록', { timeout: 15000 }).should('exist');
+      // [0038782 재발 확인] 차트 목록 쪽 넘김 — 「a-b / N」 이 보이는 행 수와 맞는지, 다음 쪽이 있으면 넘겨서 번호가 이어지는지
+      //   조회만 (차트 추가 · 실행 · 삭제 안 함) · 결과는 cypress/probe/B14_0038782_차트목록.json
+      cy.get('.c-headline').filter((i, e) => /차트 목록/.test(e.innerText || '')).first().then(($h) => {
+        const tx = (e) => (e ? (e.innerText || '') : '').replace(/\s+/g, ' ').trim();
+        const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+        let box = $h[0];
+        while (box && !(box.querySelector('table') && box.querySelector('.list-pager-info, .v-datatable__actions__pagination'))) box = box.parentElement;
+        const read = () => {
+          const pg = box ? [...box.querySelectorAll('.list-pager-info, .v-datatable__actions__pagination')].filter(vis).map(tx)[0] : '';
+          const rows = box ? [...box.querySelectorAll('tbody tr')].filter((r) => vis(r) && r.querySelectorAll('td').length > 1) : [];
+          const m = String(pg || '').match(/(\d+)\s*-\s*(\d+)\s*(?:of|\/)\s*(\d+)/);
+          return { pg, rows: rows.length, first: rows[0] ? tx(rows[0].querySelector('td')) : '', a: m ? +m[1] : null, b: m ? +m[2] : null, n: m ? +m[3] : null };
+        };
+        const s1 = read();
+        const rec = { 첫쪽: s1 };
+        expect(box, '[0038782] 차트 목록 표 · 쪽 표시').to.not.eq(null);
+        expect(s1.n, `[0038782] 쪽 표시 형식 「${s1.pg}」`).to.not.eq(null);
+        expect(s1.b - s1.a + 1, `[0038782] 쪽 표시 「${s1.pg}」 범위 = 보이는 행 수`).to.eq(s1.rows);
+        const next = [...box.querySelectorAll('button')].filter((b) => vis(b) && /chevron_right|keyboard_arrow_right/.test(tx(b)))[0];
+        if (s1.b < s1.n && next) {
+          cy.wrap(next).click({ force: true });
+          cy.wait(2000);
+          cy.then(() => {
+            const s2 = read();
+            rec.둘째쪽 = s2;
+            cy.writeFile('cypress/probe/B14_0038782_차트목록.json', rec, { log: false });
+            expect(s2.a, `[0038782] 다음 쪽 시작 번호 「${s2.pg}」`).to.eq(s1.b + 1);
+            expect(s2.n, '[0038782] 다음 쪽 전체 건수 그대로').to.eq(s1.n);
+            expect(s2.b - s2.a + 1, `[0038782] 다음 쪽 「${s2.pg}」 범위 = 보이는 행 수`).to.eq(s2.rows);
+            expect(s2.first, '[0038782] 다음 쪽 첫 행이 첫 쪽과 다름').to.not.eq(s1.first);
+            cy.log(`✅ [0038782] 차트 목록 쪽 넘김 재현 없음(정상) : ${s1.pg} → ${s2.pg}`);
+          });
+        } else {
+          rec.둘째쪽 = `(넘길 쪽 없음 · 다음 단추 ${next ? '있음' : '없음'})`;
+          cy.writeFile('cypress/probe/B14_0038782_차트목록.json', rec, { log: false });
+          cy.log(`📝 [0038782] 차트 ${s1.n}건 한 쪽 — 쪽 표시 「${s1.pg}」 만 확인`);
+        }
+      });
+  });
+
   it('라이선스 — 발급 정보 · LOG CATCH 라이선스 표 (조회만)', { retries: 0 }, () => {
     netFrom().then((n0) => {
       admin('설정', '관리자');

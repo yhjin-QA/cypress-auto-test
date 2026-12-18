@@ -105,6 +105,108 @@ describe('로그캐치 사이트 테스트', () => {
 
 
     // ==========================================
+    // [12-18 추가 · 0038797 재발 확인] 버전 정보창(왼쪽 아래 i) — 「퀵 가이드 · 관리자 가이드」 내려받기
+    //   링크에 주소(href)가 있으면 그 주소를 직접 요청해 상태 200 · 파일 크기 확인 (새 창 · 다운로드 창 없이)
+    //   주소가 없으면 눌러서 나간 요청을 기록 · 결과 cypress/probe/U01_가이드.json
+    //   첫 실행은 화면 구조 기록 겸 — 가이드 링크를 못 찾으면 실패시키지 않고 기록만
+    // ==========================================
+    {
+      const tx = (e) => (e ? (e.innerText || e.textContent || '') : '').replace(/\s+/g, ' ').trim();
+      const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+      const G = { 시각: new Date().toISOString(), 가이드: [] };
+      const save = () => cy.writeFile('cypress/probe/U01_가이드.json', G, { log: false });
+      cy.intercept({ url: /\/logcatch\// }).as('u01net');
+      // [12-18 2차] 링크에 주소(href)가 없고, 「퀵가이드」를 누른 뒤 창이 닫혀 「관리자 가이드」 누름이 헛돔(그 뒤 요청은 대시보드 조회뿐)
+      //   → 가이드마다 정보창을 새로 열고 글자로 다시 찾아 누름 · window.open 으로 여는 경우도 주소를 잡음 · 6초 기다림
+      // [12-18 3차 · 윤호 확인] 가이드를 누르면 가이드 화면(창)이 열리고, 그 창의 X 로 닫아야 정보창을 다시 열 수 있음 (Esc 로는 안 닫힘)
+      const closeViewer = () => cy.get('body').then(($b) => {
+        const d = $b.find('.v-dialog--active').filter((i, e) => vis(e)).last()[0];
+        if (!d) return;
+        G.가이드창 = (G.가이드창 || []).concat(tx(d).slice(0, 120));
+        const x = [...d.querySelectorAll('i.v-icon--link, .close-btn-pos, button, .v-btn')].filter((e) => vis(e) && /^(close|clear|닫기)$/.test(tx(e)))[0];
+        if (x) cy.wrap(x).click({ force: true }); else cy.get('body').type('{esc}', { force: true });
+        cy.wait(1500);
+      });
+      const openInfo = () => {
+        closeViewer();
+        cy.get('body').type('{esc}', { force: true });
+        cy.wait(500);
+        cy.get('button, .v-btn, a').filter((i, e) => vis(e) && tx(e) === 'info').last().click({ force: true });
+        cy.wait(2000);
+      };
+      const dlgOf = ($b) => $b.find('.v-dialog--active, .v-menu__content.menuable__content__active').filter((i, e) => vis(e)).last()[0];
+      cy.window().then((w) => { G.새창 = []; cy.stub(w, 'open').callsFake((u) => { G.새창.push(String(u)); return null; }).as('u01open'); });
+      openInfo();
+      cy.get('body').then(($b) => {
+        const dlg = dlgOf($b);
+        G.창 = dlg ? tx(dlg).slice(0, 300) : '(버전 정보창 못 찾음)';
+        const links = dlg ? [...dlg.querySelectorAll('a, button, .v-btn')].filter((e) => vis(e) && /가이드/.test(tx(e))) : [];
+        G.가이드링크 = links.map((e) => ({ 글자: tx(e), 주소: e.getAttribute('href') || '', 내려받기속성: e.getAttribute('download') || '' }));
+        save();
+        links.map(tx).forEach((name, i) => {
+          if (i > 0) openInfo();
+          cy.get('@u01net.all').then((xs) => {
+            const n0 = xs.length;
+            const w0 = G.새창.length;
+            cy.get('body').then(($c) => {
+              const d = dlgOf($c);
+              const el = d ? [...d.querySelectorAll('a, button, .v-btn')].filter((e) => vis(e) && tx(e) === name)[0] : null;
+              if (!el) { G.가이드.push({ 글자: name, 판정: '(정보창에서 다시 못 찾음)' }); save(); return; }
+              cy.wrap(el).click({ force: true });
+              cy.wait(6000);
+              cy.get('@u01net.all').then((ys) => {
+                const got = ys.slice(n0).filter((x) => x.response && !/\/api\/v1\/(access-log|anomaly)/.test(x.request.url))
+                  .map((x) => ({ 주소: x.request.url.replace(/^https?:\/\/[^/]+/, '').slice(0, 140), 상태: x.response.statusCode, 형식: x.response.headers['content-type'], 파일명: x.response.headers['content-disposition'] || '' }));
+                const opened = G.새창.slice(w0);
+                const ok = got.find((x) => x.상태 === 200 && (/attachment|filename/i.test(x.파일명) || /pdf|octet|zip|msword|officedocument|hwp/i.test(String(x.형식))));
+                const bad = got.find((x) => x.상태 >= 400);
+                const vd = Cypress.$('.v-dialog--active').filter((i, e) => vis(e)).last()[0];
+                const g = { 글자: name, 방법: '눌러서 요청 확인', 요청: got, 새창주소: opened, 열린창: vd ? tx(vd).slice(0, 120) : '' };
+                // [12-18 4차 · 윤호 확인] 손으로 열면 관리자 가이드 내용이 보이는데 자동화 브라우저에서는 빈 창(요청도 안 잡힘)
+                //   → 가이드 창 안 iframe 주소 · 「새 탭으로 열기」 주소를 직접 요청해 문서가 실제로 내려오는지로 판정 (자동화 브라우저 표시와 무관하게)
+                const frame = vd ? vd.querySelector('iframe') : null;
+                const tabA = vd ? [...vd.querySelectorAll('a')].filter((a) => /새 탭/.test(tx(a)) && a.getAttribute('href'))[0] : null;
+                const docUrl = (frame && frame.getAttribute('src')) || (tabA && tabA.getAttribute('href')) || '';
+                g.문서주소 = docUrl;
+                g.iframe = frame ? { src: frame.getAttribute('src') || '', srcdoc길이: (frame.getAttribute('srcdoc') || '').length } : null;
+                if (docUrl && !/^(about:|blob:|javascript)/i.test(docUrl)) {
+                  cy.request({ url: docUrl, failOnStatusCode: false }).then((r) => {
+                    const body = typeof r.body === 'string' ? r.body : JSON.stringify(r.body || '');
+                    Object.assign(g, { 문서_상태: r.status, 문서_형식: r.headers['content-type'], 문서_크기: body.length, 문서_제목: ((body.match(/<title>([^<]*)<\/title>/i) || [])[1] || '').trim() });
+                    g.판정 = (r.status === 200 && body.length > 1000) ? '재현 없음(정상)' : '재현됨(결함)';
+                    G.가이드.push(g); save();
+                  });
+                  return;
+                }
+                if (!ok && !bad && opened.length) {
+                  // 새 창으로 여는 경우 : 그 주소를 직접 요청해 확인
+                  cy.request({ url: opened[0], encoding: 'binary', failOnStatusCode: false }).then((r) => {
+                    const len = Number(r.headers['content-length']) || (r.body ? r.body.length : 0);
+                    Object.assign(g, { 새창_상태: r.status, 새창_형식: r.headers['content-type'], 새창_파일명: r.headers['content-disposition'] || '', 새창_크기: len });
+                    g.판정 = (r.status === 200 && len > 1000) ? '재현 없음(정상)' : '재현됨(결함)';
+                    G.가이드.push(g); save();
+                  });
+                } else {
+                  g.판정 = ok && !bad ? '재현 없음(정상)' : (bad ? '재현됨(결함)' : '(판단 못함 — 요청 기록 확인)');
+                  G.가이드.push(g); save();
+                }
+              });
+            });
+          });
+        });
+      });
+      cy.then(() => {
+        save();
+        cy.log(`📝 [0038797] 가이드 링크 ${G.가이드링크.length}개 : ${G.가이드.map((g) => `${g.글자} ${g.판정}`).join(' · ')}`);
+        G.가이드.filter((g) => g.판정 !== '(판단 못함 — 요청 기록 확인)').forEach((g) => expect(g.판정, `[0038797] 「${g.글자}」 내려받기 (상태 ${g.상태 || ''} · 크기 ${g.크기 || ''})`).to.eq('재현 없음(정상)'));
+      });
+      closeViewer();
+      cy.get('body').type('{esc}', { force: true });
+      cy.wait(1000);
+    }
+
+
+    // ==========================================
     // [FINAL] 테스트 종료 및 메뉴 닫기
     // ==========================================
     cy.log('🎉 모든 테스트 시나리오 성공적으로 완료!');
