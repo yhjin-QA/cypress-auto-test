@@ -116,6 +116,17 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('.g-IConfig').should('be.visible').click({ force: true });
     // 3. [대기] 관리자 메뉴가 펼쳐지거나 화면이 이동할 시간 대기
     cy.wait(2000);
+    // [12-22 · 2.9.15.0 .71] 자동화에서 톱니를 누른 뒤 주소 · 위쪽 탭은 「관리 > 시스템 > 서버」 인데 본문이 모니터링 대시보드로 남은 경우 1번 (손으로는 서버 목록 정상 — 윤호 확인)
+    //   → 본문에 「서버 목록」 이 보일 때까지 기다리고, 안 보이면 새로 고침 (최대 2번) · 몇 번 새로 고쳤는지 cypress/probe/G13_톱니이동.json 기록
+    const waitServer = (left, n = 0) => cy.get('body').then(($b) => {
+      const ok = $b.find('.c-headline').filter((i, e) => Cypress.$(e).is(':visible') && /서버 목록/.test(e.innerText || '')).length > 0;
+      if (ok || left <= 0) { cy.writeFile('cypress/probe/G13_톱니이동.json', { 시각: new Date().toISOString(), 서버목록_보임: ok, 새로고침: n }, { log: false }); return; }
+      cy.log(`↻ 톱니 뒤 본문이 서버 목록이 아님 → 새로 고침 (${n + 1})`);
+      cy.reload(); cy.wait(4000);
+      waitServer(left - 1, n + 1);
+    });
+    cy.wait(1500);
+    waitServer(2);
     cy.log('✅ 관리자 톱니바퀴 아이콘 클릭 완료');
 
 
@@ -350,7 +361,13 @@ describe('로그캐치 사이트 테스트', () => {
     // 관리 > 정보사용자 / 그룹 관리  > 관리 클릭
     //cy.get('.v-btn__content').filter(':visible').contains('관리').last().click({ force: true });
     cy.log('--- 화면 검증 시작 ---');
-    cy.contains('.c-headline', '소속 (전체)').should('exist');
+    // [12-22 · 2.9.15.0 !2048-2 · Mantis 36182] 정보 사용자 목록 제목 「소속(전체)」 → 「사용자(전체)」 (릴리스 노트) — 이전 빌드 대비 둘 다 통과
+    cy.contains('.c-headline', /^\s*(소속|사용자)\s*\(전체\)\s*$/).should('exist');
+    // [12-22 · 2.9.15.0] 검색 줄 오른쪽 「엑셀 일괄 등록」 버튼 — 있는지 기록만 (cypress/probe/G13_정보사용자_엑셀일괄등록.json)
+    cy.get('body').then(($b) => {
+      const has = $b.find('.v-btn__content').filter((i, e) => Cypress.$(e).is(':visible') && (e.innerText || '').trim() === '엑셀 일괄 등록').length > 0;
+      cy.writeFile('cypress/probe/G13_정보사용자_엑셀일괄등록.json', { 시각: new Date().toISOString(), 엑셀일괄등록_버튼: has }, { log: false });
+    });
     // 플러스 + 아이콘 확인
     cy.get('.v-icon.fa-plus').should('be.visible');
     // 새로고침 버튼확인 
@@ -474,7 +491,8 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('.material-icons').filter(':visible').contains('autorenew').should('be.visible');
     // 돋보기 아이콘이 확인
     cy.get('.v-icon.fa-search').should('be.visible');
-    cy.contains('.c-headline', '소속 (전체)').should('exist');
+    // [12-22 · 2.9.15.0 !2048-2 · Mantis 36182] 정보 사용자 목록 제목 「소속(전체)」 → 「사용자(전체)」 (릴리스 노트) — 이전 빌드 대비 둘 다 통과
+    cy.contains('.c-headline', /^\s*(소속|사용자)\s*\(전체\)\s*$/).should('exist');
     // 검색 조건 입력란 
     cy.get('input[aria-label="이름"]').filter(':visible').should('be.visible');
     // // 2.9.1.262_r35274 상태 -> 조건 문구 변경

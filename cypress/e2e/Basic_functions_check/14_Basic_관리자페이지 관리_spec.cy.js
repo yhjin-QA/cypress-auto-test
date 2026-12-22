@@ -366,7 +366,8 @@ describe('로그캐치 사이트 테스트', () => {
     // 관리 > 정보사용자 / 그룹 관리  > 관리 클릭
     //cy.get('.v-btn__content').filter(':visible').contains('관리').last().click({ force: true });
     cy.log('--- 화면 검증 시작 ---');
-    cy.contains('.c-headline', '소속 (전체)').should('exist');
+    // [12-22 · 2.9.15.0 !2048-2 · Mantis 36182] 정보 사용자 목록 제목 「소속(전체)」 → 「사용자(전체)」 — .21 이 2.9.14 인 동안 둘 다 통과
+    cy.contains('.c-headline', /^\s*(소속|사용자)\s*\(전체\)\s*$/).should('exist');
     // 플러스 + 아이콘 확인
     cy.get('.v-icon.fa-plus').should('be.visible');
     // 새로고침 버튼확인 
@@ -692,7 +693,8 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('.material-icons').filter(':visible').contains('autorenew').should('be.visible');
     // 돋보기 아이콘이 확인
     cy.get('.v-icon.fa-search').should('be.visible');
-    cy.contains('.c-headline', '소속 (전체)').should('exist');
+    // [12-22 · 2.9.15.0 !2048-2 · Mantis 36182] 정보 사용자 목록 제목 「소속(전체)」 → 「사용자(전체)」 — .21 이 2.9.14 인 동안 둘 다 통과
+    cy.contains('.c-headline', /^\s*(소속|사용자)\s*\(전체\)\s*$/).should('exist');
     // 검색 조건 입력란 
     cy.get('input[aria-label="이름"]').filter(':visible').should('be.visible');
     // [2.9.9.0] 「상태」 칸 이름이 「조건」으로 바뀜 (probe_298b 11-25)
