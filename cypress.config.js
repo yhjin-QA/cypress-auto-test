@@ -87,6 +87,12 @@ module.exports = defineConfig({
         if (browser.family === 'chromium' && browser.name !== 'electron') {
           ['--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows']
             .forEach((a) => { if (!launchOptions.args.includes(a)) launchOptions.args.push(a); });
+          // [2026-12-22] Windows 의 「창이 다른 창에 완전히 가려졌는지」 감지 기능 끄기 (가려지면 화면 그리기를 멈춤)
+          //   --disable-features 는 여러 개면 마지막 것만 적용되므로 Cypress 가 넣은 목록에 합쳐서 하나로 넘김
+          const DF = '--disable-features=';
+          const feats = launchOptions.args.filter((a) => a.startsWith(DF)).flatMap((a) => a.slice(DF.length).split(',')).filter(Boolean);
+          launchOptions.args = launchOptions.args.filter((a) => !a.startsWith(DF));
+          launchOptions.args.push(DF + [...new Set([...feats, 'CalculateNativeWinOcclusion'])].join(','));
         }
         return launchOptions; // 🌟 이 줄만 추가
      });

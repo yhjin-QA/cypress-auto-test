@@ -613,7 +613,7 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
         if (R.엑셀_로그인실패수) {
           // [12-17 · 2.9.14.0] 비밀번호 오류 로그인 실패의 설명이 화면 · 엑셀 모두 영문 키 「badCredentials」 (Mantis 0039573)
           //   → 해결 전까지 이 값의 설명 판정만 건너뛰고 재현 여부는 기록. 해결되면 KNOWN_BADCRED 를 false 로 바꿔 확인
-          const KNOWN_BADCRED = true; // 0039573
+          const KNOWN_BADCRED = false; // 0039573 — [12-22 · 2.9.15.0] 해결됨(Mantis 해결 버전 2.9.15.0_261222) → 설명 판정 다시 수행
           const badCred = R.엑셀_로그인실패.filter((f) => String(f.설명).trim() === 'badCredentials');
           R.관찰_badCredentials = badCred.length ? `재현됨(결함) ${badCred.length}건 — ${badCred.map((f) => f.일시).join(', ')}` : '재현 없음(정상) 또는 해당 기록 없음';
           cy.log(`📝 [0039573] badCredentials: ${R.관찰_badCredentials}`);

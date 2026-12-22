@@ -145,14 +145,51 @@ const LIST_SEC = SECTIONS[0].name;
 const listShown = (p) => [...p.querySelectorAll('label')].some((e) => /^필터 목록/.test(t(e)))
   || [...p.querySelectorAll('table.v-datatable')].some((tb) => { const th = tb.querySelector('thead th'); return !!th && !/^발생 일시/.test(t(th).replace(/arrow_(upward|downward)/g, '').trim()); });
 const listArrow = (p) => { const i = arrowOf(sectionCard(p, LIST_SEC)); return i ? t(i) : '없음'; };
-const ensureOpen = (tab, n = 0, clicks = 0, reopened = false) => pane(tab).then(($p) => {
+const histZero = new Set();
+// [12-22] 표를 그리는 스크립트 파일(chunk-*.js · css)이 불려왔는지 기록 : 정상일 때와 안 보일 때를 비교 (판정에는 영향 없음)
+//   → cypress/probe/B10F_파일_<탭>_정상.json · _안보임.json  (파일별 응답 코드 · 크기 · 걸린 시간, 실패한 파일, 화면 콘솔 오류)
+const pageLog = [];
+const watchPage = (w) => {
+  pageLog.length = 0;
+  const add = (kind, v) => { if (pageLog.length < 100) pageLog.push({ 시각: new Date().toLocaleTimeString('ko-KR'), 종류: kind, 내용: String(v).slice(0, 400) }); };
+  try { w.performance.setResourceTimingBufferSize(3000); } catch (e) { /* 지원 안 하면 기본값 */ }
+  w.addEventListener('error', (e) => { const x = e.target; if (x && x !== w && (x.src || x.href)) add('파일 못 불러옴', x.src || x.href); else add('화면 오류', e.message); }, true);
+  w.addEventListener('unhandledrejection', (e) => add('처리 안 된 오류', (e.reason && (e.reason.stack || e.reason.message)) || e.reason));
+  ['error', 'warn'].forEach((k) => { const o = w.console[k]; w.console[k] = function (...a) { add(`콘솔 ${k}`, a.map((x) => (x && (x.stack || x.message)) || x).join(' ')); return o.apply(this, a); }; });
+};
+const fileDone = new Set();
+const fileProbe = (label, state) => {
+  const key = `${label.replace(/[^\w가-힣]+/g, '')}_${state}`;
+  if (fileDone.has(key)) return;
+  fileDone.add(key);
+  cy.window({ log: false }).then((w) => {
+    const short = (u) => String(u).replace(/^https?:\/\/[^/]+/, '').replace(/\?.*$/, '').slice(-120);
+    const res = w.performance.getEntriesByType('resource').filter((e) => /\.(js|css)(\?|$)/.test(e.name));
+    const done = new Set(res.map((e) => short(e.name)));
+    const tags = [...w.document.querySelectorAll('script[src], link[rel="stylesheet"]')].map((e) => short(e.src || e.href));
+    cy.writeFile(`cypress/probe/B10F_파일_${key}.json`, {
+      시각: new Date().toLocaleString('ko-KR'), 주소: w.location.pathname, 불러온수: res.length,
+      태그는있는데_응답기록없음: tags.filter((x) => /chunk|filter|\.js|\.css/.test(x) && !done.has(x)),
+      파일: res.map((e) => ({ 이름: short(e.name), 코드: e.responseStatus, 크기: e.decodedBodySize, 시작초: Math.round(e.startTime / 100) / 10, 걸린ms: Math.round(e.duration) })),
+      화면기록: pageLog.slice(),
+    }, { log: false });
+  });
+};
+// [12-22] 내용이 안 보일 때 브라우저가 화면을 그리고 있는지 기록 : 1초 동안 그리기 횟수(정상 30~60 안팎 · 창이 가려져 멈추면 0~1) · 창 상태 (판정에는 영향 없음)
+const drawProbe = (label) => cy.window({ log: false }).then({ timeout: 10000 }, (w) => new Cypress.Promise((ok) => {
+  let c = 0; let run = true;
+  const f = () => { c += 1; if (run) w.requestAnimationFrame(f); };
+  w.requestAnimationFrame(f);
+  setTimeout(() => { run = false; ok({ 시각: new Date().toLocaleTimeString('ko-KR'), 초당그리기: c, 창상태: w.document.visibilityState, 창포커스: window.top.document.hasFocus() }); }, 1000);
+})).then((r) => note(`그리기_${label}`, r));
+const ensureOpen = (tab, n = 0, clicks = 0, reopened = false, histWait = 0, histReloaded = false) => pane(tab).then(($p) => {
   const p = $p[0];
   const closed = SECTIONS.filter((S) => { const c = sectionCard(p, S.name); return c && !S.filled(c) && !(S.name === LIST_SEC && listShown(p)); });
-  if (!closed.length) return;
+  if (!closed.length) { fileProbe(tab.label, '정상'); return; }
   if (n < 8) {
     if (n === 1 || n === 5) cy.wrap(sectionCard(p, closed[0].name), { log: false }).scrollIntoView({ log: false, ensureScrollable: false });
     cy.wait(1000, { log: false });
-    ensureOpen(tab, n + 1, clicks, reopened);
+    ensureOpen(tab, n + 1, clicks, reopened, histWait, histReloaded);
     return;
   }
   // [12-16] 펼친 화살표(down · expand_more)면 누르지 않음 (누르면 오히려 접힘)
@@ -165,20 +202,62 @@ const ensureOpen = (tab, n = 0, clicks = 0, reopened = false) => pane(tab).then(
       cy.wrap(icon || c.querySelector('.c-headline')).scrollIntoView().click({ force: true });
       cy.wait(1500);
     });
-    ensureOpen(tab, 5, clicks + 1, reopened);
+    ensureOpen(tab, 5, clicks + 1, reopened, histWait, histReloaded);
     return;
   }
   if (closed.some((S) => S.name === LIST_SEC)) {
+    drawProbe(tab.label);
+    fileProbe(tab.label, '안보임');
     if (!reopened) {
-      note(`펼침_${tab.label}_${LIST_SEC}`, `내용이 안 보임 (화살표 ${listArrow(p)}) — 화면 다시 열기`);
+      note(`펼침_${tab.label}_${LIST_SEC}`, `내용이 안 보임 (화살표 ${listArrow(p)}) — 새로고침 후 화면 다시 열기`);
+      // [12-22 · 2.9.15.0] 메뉴로 다시 열기만으로는 계속 빈 채로 남음 (손으로 열면 「필터 목록 (0)」 표가 바로 보임 — 윤호 확인)
+      //   → 제자리 새로고침으로 화면을 새로 그린 뒤 다시 엶
+      cy.reload();
+      cy.wait(4000);
       goTab(tab);
-      ensureOpen(tab, 0, 0, true);
+      ensureOpen(tab, 0, 0, true, 0, histReloaded);
       return;
     }
     note(`펼침_${tab.label}_${LIST_SEC}`, `화면을 다시 열어도 내용이 안 보임 (화살표 ${listArrow(p)})`);
+    // [12-22] 원인 확인용 기록 : 그 순간 「등록 필터 상세 보기」 구역 안에 무엇이 있는지 (태그 · 글자 · 크기 · 화면 위치)
+    {
+      const c = sectionCard(p, LIST_SEC);
+      const r = c ? c.getBoundingClientRect() : null;
+      note(`구역기록_${tab.label}`, c ? {
+        글자: t(c).slice(0, 300),
+        크기: r ? `${Math.round(r.width)}x${Math.round(r.height)} @y${Math.round(r.top)}` : '',
+        라벨: [...c.querySelectorAll('label')].map(t).slice(0, 5),
+        표: [...c.querySelectorAll('table')].map((tb) => [...tb.querySelectorAll('thead th')].map(t).join('|')).slice(0, 3),
+        자식태그: [...c.querySelectorAll('*')].slice(0, 40).map((e) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}${shown(e) ? '' : '(숨김)'}`),
+        보이는표수: [...p.querySelectorAll('table.v-datatable')].filter(shown).length,
+      } : '구역 못 찾음');
+      // 탭 내용 전체에서 표 · 「필터 목록」 글자 · 제목이 어떤 태그로 그려졌는지 (2.9.15.0 화면 구조 확인)
+      const desc = (e) => `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).slice(0, 3).join('.') : ''}${shown(e) ? '' : '(숨김)'}`;
+      const chain = (e) => { const a = []; let x = e; for (let i = 0; x && x !== p && i < 6; i += 1, x = x.parentElement) a.push(desc(x)); return a.join(' < '); };
+      const fl = [...p.querySelectorAll('*')].filter((e) => /^>?\s*필터 목록/.test(t(e)) && ![...e.children].some((c) => /필터 목록/.test(t(c))));
+      note(`탭구조_${tab.label}`, {
+        표: [...p.querySelectorAll('table')].map((tb) => `${chain(tb)} :: ${[...tb.querySelectorAll('th')].map(t).slice(0, 4).join('|')}`).slice(0, 4),
+        필터목록글자: fl.map((e) => `${chain(e)} :: ${t(e)}`).slice(0, 3),
+        제목: [...p.querySelectorAll('.c-headline')].map((e) => `${t(e)}${shown(e) ? '' : '(숨김)'}`),
+        보이는가: shown(p), 높이: Math.round(p.getBoundingClientRect().height),
+      });
+      // 그 순간까지 이 테스트에서 오간 서버 요청 · 응답 코드 (목록 · 이력 요청이 실패했는지) → cypress/probe/B10F_구역_<탭>_net.json
+      dumpNet(`B10F_구역_${tab.label.replace(/[^\w가-힣]+/g, '')}`);
+    }
     return;
   }
-  note(`펼침_${tab.label}_변경 이력`, '펼쳐 있는데 표 없음 — 0건으로 봄');
+  // [12-22 · 2.9.15.0] 특정 SQL 제외 : 등록 전 변경 이력 표가 늦게 그려져 0건으로 읽고, 등록 뒤 85건(실제 84+1)으로 읽어 「등록 뒤 변경 이력 수」 실패
+  //   → 0건으로 보기 전 10초 더 기다리고, 그래도 없으면 새로고침 후 한 번 더 확인 (그 뒤에도 없을 때만 0건)
+  if (histZero.has(tab.label)) return; // 이미 새로고침까지 해서 0건을 확인한 탭은 다시 기다리지 않음
+  if (histWait < 10) { cy.wait(1000, { log: false }); ensureOpen(tab, n, clicks, reopened, histWait + 1, histReloaded); return; }
+  if (!histReloaded) {
+    note(`펼침_${tab.label}_변경 이력`, '펼쳐 있는데 표 없음 (10초) — 새로고침 후 다시 확인');
+    cy.reload(); cy.wait(4000); goTab(tab);
+    ensureOpen(tab, 0, 0, reopened, 0, true);
+    return;
+  }
+  note(`펼침_${tab.label}_변경 이력`, '새로고침 뒤에도 표 없음 — 0건으로 봄');
+  histZero.add(tab.label);
 });
 // check 가 통과할 때까지 다시 읽음 → 읽은 값을 넘김
 const state = (tab, check) => { ensureOpen(tab); return pane(tab).should(($p) => {
@@ -223,7 +302,7 @@ const dumpNet = (name) => cy.get('@net.all', { log: false }).then((xs) => cy.wri
   url: x.request.url.replace(/^https?:\/\/[^/]+/, '').slice(0, 250),
   st: x.response && x.response.statusCode,
   req: x.request.body ? (typeof x.request.body === 'string' ? x.request.body : JSON.stringify(x.request.body)).slice(0, 400) : null,
-  body: x.response ? (typeof x.response.body === 'string' ? x.response.body : JSON.stringify(x.response.body || '')).slice(0, 500) : null
+  body: x.response ? (typeof x.response.body === 'string' ? x.response.body : JSON.stringify(x.response.body || '')).slice(0, /filtering-policy/.test(x.request.url) ? 6000 : 500) : null
 })).filter((x) => !/^<!DOCTYPE|^<html/i.test(x.body || '')), { log: false }));
 const closeTop = () => cy.get('body').then(($b) => {
   const $d = $b.find('.v-dialog--active').filter((i, e) => shown(e)).last();
@@ -321,6 +400,14 @@ const treeCheck = (name, re) => groupItems().filter((i, e) => re.test(groupLabel
 
 describe('10_Basic_검출_필터', () => {
   A.ignoreErrors();
+  // [12-22 · 2.9.15.0] 「등록 필터 상세 보기」 · 「변경 이력」 표가 자동화에서만 아예 안 그려짐 (요청은 모두 200)
+  //   → 화면 스크립트 오류가 조용히 무시되는지 확인 : 무시한 오류를 cypress/probe/B10F_화면오류.json 에 남김 (판정에는 영향 없음)
+  Cypress.on('window:before:load', watchPage);
+  const pageErrors = [];
+  Cypress.on('uncaught:exception', (err) => {
+    pageErrors.push({ 시각: new Date().toISOString(), 주소: (window.top && window.top.location && '') || '', 메시지: String(err && err.message).slice(0, 300), 위치: String(err && err.stack).split('\n').slice(0, 4).join(' / ').slice(0, 500) });
+  });
+  afterEach(() => { cy.writeFile('cypress/probe/B10F_화면오류.json', pageErrors, { log: false }); });
 
   beforeEach(() => {
     cy.intercept({ url: NET_RE }).as('net');

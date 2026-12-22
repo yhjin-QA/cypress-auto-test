@@ -39,14 +39,33 @@ const note = (k, v) => {
 };
 
 // 검출 > 검출 메뉴 관리 > 탭 (시스템 · 설정 API 응답을 @sysList · @cfgList 로)
+// [12-22 · 2.9.15.0] 자동화에서만 탭을 누른 뒤 주소는 바뀌고 내용은 이전 탭으로 남는 경우가 있음 (손으로 누르면 바로 바뀜 — 윤호 확인)
+//   → 왼쪽 「업무시스템 목록 (Master)」(.master-system-tile)이 보일 때까지 기다리고, 안 보이면 제자리 새로고침 (최대 2번)
+//   검출 하위 메뉴가 안 열려 있으면 「검출」을 한 번 더 누름
+const masterShown = () => Cypress.$('.master-system-tile').filter((i, e) => shown(e)).length > 0;
+const subMenuShown = () => Cypress.$('.v-list__tile__title').filter((i, e) => shown(e) && t(e) === '검출 메뉴 관리').length > 0;
+const waitMaster = (tabLabel, n = 0) => {
+  const until = Date.now() + 10000;
+  const poll = () => cy.wait(500, { log: false }).then(() => {
+    if (masterShown()) return;
+    if (Date.now() < until) return poll();
+    if (n >= 2) throw new Error(`「${tabLabel}」 탭을 누르고 새로고침 2번 뒤에도 업무시스템 목록 (Master)이 안 보임`);
+    note(`새로고침_${tabLabel}_${n + 1}`, '탭 내용이 안 바뀜 → 제자리 새로고침');
+    cy.reload(); cy.wait(4000);
+    cy.then(() => { if (!masterShown()) { cy.get('.v-btn__content').filter((i, e) => shown(e) && t(e) === tabLabel).first().click({ force: true }); waitMaster(tabLabel, n + 1); } });
+  });
+  poll();
+};
 const go = (tabLabel) => {
   cy.visit('/logcatch/com/siteMap');
   cy.wait(2500);
   cy.contains('button', '검출').click({ force: true });
   cy.wait(1500);
+  cy.then(() => { if (!subMenuShown()) { cy.contains('button', '검출').click({ force: true }); cy.wait(1500); } });
   cy.get('.v-list__tile__title').filter(':visible').filter((i, e) => t(e) === '검출 메뉴 관리').first().click({ force: true });
   cy.wait(3500);
   cy.get('.v-btn__content').filter(':visible').filter((i, e) => t(e) === tabLabel).first().click({ force: true });
+  waitMaster(tabLabel);
   cy.wait('@sys', { timeout: 20000 }).then((x) => cy.wrap((x.response && x.response.body && x.response.body.etcData) || [], { log: false }).as('sysList'));
   cy.wait('@cfg', { timeout: 20000 }).then((x) => cy.wrap((x.response && x.response.body && x.response.body.etcData) || [], { log: false }).as('cfgList'));
   cy.get('.master-system-tile', { timeout: 15000 }).filter((i, e) => shown(e)).should('have.length.greaterThan', 0);

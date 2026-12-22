@@ -121,6 +121,13 @@ describe('로그캐치 사이트 테스트', () => {
     // ==========================================
     cy.contains('button', '보고').click({ force: true });
     cy.wait(2000);
+    // [12-22 · 2.9.15.0] 보고 메뉴에 하위 메뉴 「보고」 · 「보고서」 가 생김 (보고서 리뉴얼) — 왼쪽 「보고」 는 하위 메뉴만 열고 화면은 그대로
+    //   → 하위 메뉴 「보고」 를 눌러 [보고 > 보고 > 접속기록 종합 보고서] 목록으로 이동 (윤호 확인) · 하위 메뉴가 없던 이전 빌드면 건너뜀
+    cy.get('body').then(($b) => {
+      const sub = $b.find('.v-list__tile__title').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && (e.innerText || '').trim() === '보고');
+      if (sub.length) { cy.wrap(sub.first()).click({ force: true }); cy.wait(2500); }
+    });
+    cy.contains('.c-headline', '보고서 목록', { timeout: 15000 }).should('be.visible');
 
     // ==========================================
     // 페이지수 5-> 25 개 옵션 변경 

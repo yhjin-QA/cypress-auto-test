@@ -34,6 +34,33 @@ const PER_PAGE = 25;
 
 const t = (e) => (e ? (e.innerText || '') : '').replace(/\s+/g, ' ').trim();
 const shown = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+// [12-22 · 2.9.15.0] 「식별 정규식 정의」 탭을 누른 뒤 자동화에서만 내용이 이전 탭(유형 표)으로 남는 경우가 있음
+//   (손으로 누르면 왼쪽 트리 「식별자 패턴 그룹」이 바로 보임 — 윤호 확인) → 트리가 보일 때까지 기다리고, 안 보이면 제자리 새로고침 (최대 2번)
+const regexTree = () => /식별자 패턴 그룹|Pattern Korea/.test(Cypress.$('body')[0].innerText || '');
+let regexReloads = 0; // 새로고침한 횟수 — 0038693(새로고침 없이 반영) 판정에 영향이 있으므로 기록
+const regexProbe = (tag) => cy.then(() => {
+  const b = Cypress.$('body')[0];
+  const tabs = Cypress.$('.v-btn').filter((i, e) => shown(e) && /정의$/.test(t(e))).toArray().map((e) => `${t(e)}${/active|primary|selected/.test(e.className) ? '(선택)' : ''}`);
+  const o = { 시각: new Date().toISOString(), 주소: window.top ? '' : '', 탭: tabs, 머리: Cypress.$('th').filter((i, e) => shown(e)).toArray().map(t).slice(0, 8), 본문앞: (b.innerText || '').replace(/\s+/g, ' ').slice(0, 600) };
+  cy.location('href', { log: false }).then((h) => { o.주소 = h; cy.writeFile(`cypress/probe/B10T_정규식탭_${tag}.json`, o, { log: false }); });
+});
+const clickTab = (label) => cy.get('.v-btn__content').filter((i, e) => shown(e) && t(e) === label).first().click({ force: true });
+// 탭 누름 → 10초 기다림 → 안 보이면 ① 첫 탭 「개인정보 식별 유형 정의」 로 갔다가 다시 누름 ② 새로고침 후 첫 탭 → 다시 누름 (기록 : cypress/probe/B10T_정규식탭_*.json)
+const openRegexTab = (n = 0) => {
+  clickTab('식별 정규식 정의');
+  const until = Date.now() + 10000;
+  const poll = () => cy.wait(500, { log: false }).then(() => {
+    if (regexTree()) return;
+    if (Date.now() < until) return poll();
+    regexProbe(`${n}`);
+    if (n >= 2) throw new Error('「식별 정규식 정의」 탭을 다시 누르고 새로고침한 뒤에도 「식별자 패턴 그룹」 트리가 안 보임 (기록 B10T_정규식탭_*.json)');
+    if (n === 1) { regexReloads += 1; cy.log('⚠️ 식별 정규식 정의 내용이 안 바뀜 → 새로고침'); cy.reload(); cy.wait(4000); }
+    else cy.log('⚠️ 식별 정규식 정의 내용이 안 바뀜 → 첫 탭으로 갔다가 다시 누름');
+    clickTab('개인정보 식별 유형 정의'); cy.wait(2500);
+    openRegexTab(n + 1);
+  });
+  poll();
+};
 const nos = (s) => String(s || '').replace(/\s+/g, '');
 
 const obs = {};
@@ -387,18 +414,31 @@ describe('10_Basic_검출_개인정보 유형 정의', () => {
     //   「개인정보 유형」 드롭다운에 바로 반영되는지 (윤호 확인 : 이슈의 「정책 빌더」 = 이 드롭다운) · 창은 취소로 닫음(저장 안 함)
     const tabTo = (label) => { cy.get('.v-btn__content').filter((i, e) => shown(e) && t(e) === label).first().click({ force: true }); cy.wait(3000); };
     const typeOptions = (tag) => {
-      tabTo('식별 정규식 정의');
+      openRegexTab();
+      cy.then(() => { if (regexReloads) cy.log(`⚠️ [0038693] 패턴 추가 창 확인 전 새로고침 ${regexReloads}번 — 「새로고침 없이 반영」 판정은 이 실행에서 의미가 약함`); });
       cy.get('body').then(($b) => { const g = $b.find('*').filter((i, e) => shown(e) && e.children.length === 0 && t(e) === 'Pattern Korea')[0]; if (g) cy.wrap(g).click({ force: true }); });
       cy.wait(2500);
       cy.get('.grid-add-button').filter(':visible').last().click({ force: true });
       cy.wait(1200);
+      // [12-22 · 2.9.15.0] 드롭다운을 못 열어 「0개」 로 읽고 결함으로 판정한 적 있음 (바로 앞 실행은 통과)
+      //   → 창이 뜰 때까지 기다리고, 목록 항목이 보일 때까지 드롭다운을 최대 3번 다시 엶 · 3번 다 0개면 결함이 아니라 「읽기 실패」 로 멈춤
+      cy.get('.v-dialog--active', { timeout: 15000 }).filter(':visible').should('have.length.at.least', 1);
       const seen = new Set();
-      cy.then(() => {
+      const menuItems = () => { const m = Cypress.$('.v-menu__content.menuable__content__active').filter((i, e) => shown(e)).last()[0]; return m ? m.querySelectorAll('.v-list__tile__title').length : 0; };
+      const openTypeDrop = (k = 0) => cy.then(() => {
         const d = dlg();
         const ty = d.find('.v-input').filter((i, e) => t(e.querySelector('label')).replace(/\s+/g, '') === '개인정보유형').first();
-        cy.wrap(ty.find('.v-input__append-inner, .v-select__slot').first()).click({ force: true });
+        if (ty.length) cy.wrap(ty.find('.v-input__append-inner, .v-select__slot').first()).click({ force: true });
+        cy.wait(1500);
+        cy.then(() => {
+          if (menuItems() > 0) return;
+          if (k >= 2) throw new Error(`[${tag}] 식별자 패턴 추가 창 「개인정보 유형」 드롭다운을 3번 열어도 목록이 안 보임 (창 ${dlg().length} · 칸 ${ty.length}) — 결함 판정 전 읽기 실패`);
+          cy.get('body').type('{esc}', { force: true }); cy.wait(500);
+          if (!dlg().length) { cy.get('.grid-add-button').filter(':visible').last().click({ force: true }); cy.wait(1500); }
+          openTypeDrop(k + 1);
+        });
       });
-      cy.wait(1000);
+      openTypeDrop();
       const scrollAll = (k) => cy.get('body').then(($c) => {
         const menu = $c.find('.v-menu__content.menuable__content__active').filter((i, e) => shown(e)).last()[0];
         if (!menu) return;
@@ -550,8 +590,8 @@ describe('10_Basic_검출_개인정보 유형 정의', () => {
     const field = ($d, label) => $d.find('.v-input').filter((i, e) => t(e.querySelector('label')).replace(/\s+/g, '') === label.replace(/\s+/g, '')).first();
     const msgs = () => Cypress.$('.v-snack__content, .v-alert, .v-messages__message, .error--text').filter((i, e) => shown(e) && !e.closest('button, .v-btn')).toArray().map(t).filter(Boolean);
     const openGroup = () => {
-      cy.get('.v-btn__content').filter((i, e) => shown(e) && t(e) === '식별 정규식 정의').first().click({ force: true });
-      cy.wait(3000);
+      openRegexTab();
+      cy.wait(1000);
       cy.get('body').then(($b) => {
         const g = $b.find('*').filter((i, e) => shown(e) && e.children.length === 0 && t(e) === 'Pattern Korea')[0];
         expect(g, '패턴 그룹 「Pattern Korea」').to.not.eq(undefined);

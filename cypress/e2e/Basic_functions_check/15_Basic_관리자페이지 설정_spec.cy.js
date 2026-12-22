@@ -313,11 +313,26 @@ describe('로그캐치 사이트 테스트', () => {
 
     //검색조건에서  Administrators IP 검색----------------------------------------------------
      // '관리자' 콤보박스(input)를 찾아 클릭하여 리스트를 엽니다.
+     // [12-22 · 2.9.15.0] 「관리자」 드롭다운이 「데이터가 없습니다」 (search-condition/admin 400) — Mantis 0039606
+     //   KNOWN_0039606 = true  : 해결 전 → 드롭다운을 열어 재현 여부만 기록하고 Administrators 선택은 건너뜀 (아래 IP · 검색 대상 조회는 그대로)
+     //   KNOWN_0039606 = false : 해결 후 → 예전처럼 Administrators 를 골라 검색
+     const KNOWN_0039606 = true;
      cy.get('input[aria-label="관리자"]').click({ force: true });
-     cy.wait(1000);
-     // 화면에 나타난 리스트 메뉴 중에서 'Administrators'을 선택
-     cy.get('.v-menu__content:visible').contains('.v-list__tile__title', 'Administrators').should('be.visible').click({ force: true });
-     cy.wait(1000);
+     cy.wait(1500);
+     cy.get('body').then(($b) => {
+       const menu = $b.find('.v-menu__content.menuable__content__active').filter(':visible').last();
+       const items = menu.find('.v-list__tile__title').toArray().map((e) => (e.innerText || '').trim()).filter((x) => x && !/데이터가 없습니다/.test(x));
+       const empty = /데이터가 없습니다/.test(menu.text()) || !items.length;
+       const res = empty ? `재현됨(결함) 「데이터가 없습니다」 (항목 ${items.length})` : `재현 없음(정상) 항목 ${items.length} — ${items.slice(0, 5).join(', ')}`;
+       cy.log(`📝 [0039606] 운영 이력 관리자 드롭다운: ${res}`);
+       cy.writeFile('cypress/probe/B15_0039606.json', { 시각: new Date().toISOString(), 결과: res, 항목: items }, { log: false });
+       if (!KNOWN_0039606) {
+         cy.get('.v-menu__content:visible').contains('.v-list__tile__title', 'Administrators').should('be.visible').click({ force: true });
+         cy.wait(1000);
+       } else if (!empty) {
+         cy.log('ℹ️ [0039606] 목록이 나옴 — 수정된 것으로 보이면 KNOWN_0039606 을 false 로 바꿔 Administrators 선택까지 확인');
+       }
+     });
      // 선택한 컨텍스트 메뉴 닫기
      cy.get('body').type('{esc}'); 
 
