@@ -19,6 +19,16 @@
       "mantis": "0039220",
       "screen": "customAnomalyBehaviorPolicyDashboard",
       "target": "dashboard-empty__sub"
+    },
+    {
+      "mantis": "0039624",
+      "screen": "/report/renewal/configurations",
+      "target": "report-sample-note"
+    },
+    {
+      "mantis": "0039625",
+      "screen": "/report/renewal/output",
+      "target": "report-output-help"
     }
   ],
   "resolved_rules": [

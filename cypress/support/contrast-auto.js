@@ -50,8 +50,10 @@ const currentState = () => {
   //   (검색 전 빈 에디터만 검사되고 출력된 로그 글자는 빠지던 문제)
   const editorText = $(doc).find('.view-lines').filter(':visible')
     .toArray().some((el) => clean(el.textContent).length > 0);
-  const key = `${path}|${tab}|${dlg}${editorText ? '|editor' : ''}`;
-  return { key, path, tab, dlg, scope: $dlg.length ? '.v-dialog--active' : null };
+  // [2026-12-23] 보고 > 보고서 > 데이터셋 정의의 추가 화면은 창이 아니라 같은 주소 · 같은 탭 안의 입력 영역 → 목록과 별도 상태로 검사
+  const datasetForm = $(doc).find('textarea[aria-label="생성 SQL"]').filter(':visible').length > 0;
+  const key = `${path}|${tab}|${dlg}${datasetForm ? '|datasetForm' : ''}${editorText ? '|editor' : ''}`;
+  return { key, path, tab, dlg, datasetForm, scope: $dlg.length ? '.v-dialog--active' : null };
 };
 
 // Cypress 12+ 제약: 덧씌운 명령 안에서 다른 cy 명령 뒤에 originalFn 을 부르면 멈춤
@@ -75,7 +77,7 @@ Cypress.Commands.overwrite('click', (originalFn, subject, ...args) => {
     return originalFn(subject, ...args);
   }
   seen.add(st.key);
-  const label = [st.path, st.tab, st.dlg ? `[창] ${st.dlg}` : '', st.key.endsWith('|editor') ? '[로그 출력]' : ''].filter(Boolean).join(' > ');
+  const label = [st.path, st.tab, st.dlg ? `[창] ${st.dlg}` : '', st.datasetForm ? '[데이터셋 추가]' : '', st.key.endsWith('|editor') ? '[로그 출력]' : ''].filter(Boolean).join(' > ');
 
   cy.isDarkTheme().then((dark) => {
     if (!dark) {
