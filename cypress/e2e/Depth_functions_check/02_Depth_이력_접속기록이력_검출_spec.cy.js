@@ -500,9 +500,21 @@ const monthCheck = () => {
     pickDayToday();   // 오늘 날짜 고르기 (우회 WORKAROUND_0039111 이 꺼져 있을 때 오늘 검출을 보는 방법)
     findDetection(0);
 };
+// [12-23] 검출 탭은 오래된 것부터 10건씩 표시 → 그날 앞쪽에 「자동 확정」 행(이메일만 든 기록)이 10건 이상이면 「검출」 행이 다음 페이지로 밀림
+//   (12-23 GitHub · 로컬 실패 원인) → 「검출」 링크가 보일 때까지 다음 페이지로 넘김. 끝까지 없으면 그대로 두고 부른 쪽에서 판단
+const toDetectPage = (p = 1) => cy.get('body').then(($b) => {
+    const shown = (e) => Cypress.$(e).is(':visible') && !e.closest('.v-dialog, .v-menu__content, .v-date-picker');
+    if ($b.find('tbody:visible a:contains("검출"):visible').length) { if (p > 1) cy.log(`📄 「검출」 행이 ${p}페이지에 있음`); return; }
+    const next = $b.find('.list-pager-center button, button.v-pagination__navigation').filter((i, e) => shown(e) && /chevron_right/.test(e.textContent)).last()[0];
+    if (!next || next.disabled || /disabled/.test(next.className) || p >= 30) { cy.log(`📄 ${p}페이지까지 「검출」 행 없음 (다음 버튼 ${next ? '있음' : '못 찾음'})`); return; }
+    cy.wrap(next).click({ force: true });
+    cy.wait(2500);
+    toDetectPage(p + 1);
+});
 const DET_TRIES = 10; // [11-25] 20회(약 10분)로 늘렸다가 되돌림 — 시작 일시를 오늘 0시로 바꿔 오늘 앞서 생긴 검출도 찾으므로 약 5분으로 충분 (사용자 결정)
 const findDetection = (n) => {
     cy.wait(2000);
+    toDetectPage(); // 「검출」 행이 있는 페이지로
     cy.get('body').then(($b) => {
         if ($b.find('tbody:visible a:contains("검출"):visible').length) {
             cy.log(`✅ 기간 안 검출 결과 발견 (${n}회 다시 검색)`);

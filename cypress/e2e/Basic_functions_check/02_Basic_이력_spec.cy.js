@@ -911,9 +911,21 @@ const monthCheck = () => {
     // pickStartToday(); — 옛 우회 (시작일을 오늘로) 는 쓰지 않음
     findDetection(0);
 };
+// [12-23] 검출 탭은 오래된 것부터 10건씩 표시 → 그날 앞쪽에 「자동 확정」 행(이메일만 든 기록)이 10건 이상이면 「검출」 행이 다음 페이지로 밀림
+//   (12-23 GitHub · 로컬 실패 원인) → 「검출」 링크가 보일 때까지 다음 페이지로 넘김. 끝까지 없으면 그대로 두고 부른 쪽에서 판단
+const toDetectPage = (p = 1) => cy.get('body').then(($b) => {
+    const shown = (e) => Cypress.$(e).is(':visible') && !e.closest('.v-dialog, .v-menu__content, .v-date-picker');
+    if ($b.find('tbody:visible a:contains("검출"):visible').length) { if (p > 1) cy.log(`📄 「검출」 행이 ${p}페이지에 있음`); return; }
+    const next = $b.find('.list-pager-center button, button.v-pagination__navigation').filter((i, e) => shown(e) && /chevron_right/.test(e.textContent)).last()[0];
+    if (!next || next.disabled || /disabled/.test(next.className) || p >= 30) { cy.log(`📄 ${p}페이지까지 「검출」 행 없음 (다음 버튼 ${next ? '있음' : '못 찾음'})`); return; }
+    cy.wrap(next).click({ force: true });
+    cy.wait(2500);
+    toDetectPage(p + 1);
+});
 const DET_TRIES = 10;
 const findDetection = (n) => {
     cy.wait(2000);
+    toDetectPage(); // 「검출」 행이 있는 페이지로
     cy.get('body').then(($b) => {
         if ($b.find('tbody:visible a:contains("검출"):visible').length) {
             cy.log(`✅ 기간 안 검출 결과 발견 (${n}회 다시 검색)`);
@@ -1534,6 +1546,7 @@ cy.get('tbody tr')
       cy.wait(5000);
       // [2.9.10.0 !1661 · Mantis 0039111] 검출 탭은 표 위 날짜 목록으로 하루씩 보여 줌 → 기간이 여러 날이면 첫 날짜가 골라져 있어 오늘 검출이 안 보임 → 오늘을 고름
       if (typeof pickDayToday === 'function') pickDayToday();
+      if (typeof toDetectPage === 'function') toDetectPage(); // [12-23] 첫 페이지가 「자동 확정」뿐이면 「검출」 행이 있는 페이지로
       cy.get('body').then(($b) => {
         const rows = $b.find('tbody tr').filter((i, e) => vis(e) && !e.closest('.v-dialog') && e.children.length > 3 && /검출/.test(tx(e)));
         if (!rows.length) { cy.writeFile('cypress/probe/B02R_검출_관찰.json', { 시각: new Date().toISOString(), 결과: '오늘 검출 행 없음 — !1477 확인 생략' }); return; }
