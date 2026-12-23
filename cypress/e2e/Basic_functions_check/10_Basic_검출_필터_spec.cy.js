@@ -146,6 +146,8 @@ const listShown = (p) => [...p.querySelectorAll('label')].some((e) => /^필터 �
   || [...p.querySelectorAll('table.v-datatable')].some((tb) => { const th = tb.querySelector('thead th'); return !!th && !/^발생 일시/.test(t(th).replace(/arrow_(upward|downward)/g, '').trim()); });
 const listArrow = (p) => { const i = arrowOf(sectionCard(p, LIST_SEC)); return i ? t(i) : '없음'; };
 const histZero = new Set();
+let fileRetry = 0; // 화면 파일을 못 불러와 다시 연 횟수 (확인 1번마다 0 부터)
+const fileRetryLog = {};
 // [12-22] 표를 그리는 스크립트 파일(chunk-*.js · css)이 불려왔는지 기록 : 정상일 때와 안 보일 때를 비교 (판정에는 영향 없음)
 //   → cypress/probe/B10F_파일_<탭>_정상.json · _안보임.json  (파일별 응답 코드 · 크기 · 걸린 시간, 실패한 파일, 화면 콘솔 오류)
 const pageLog = [];
@@ -184,8 +186,21 @@ const drawProbe = (label) => cy.window({ log: false }).then({ timeout: 10000 }, 
 })).then((r) => note(`그리기_${label}`, r));
 const ensureOpen = (tab, n = 0, clicks = 0, reopened = false, histWait = 0, histReloaded = false) => pane(tab).then(($p) => {
   const p = $p[0];
-  const closed = SECTIONS.filter((S) => { const c = sectionCard(p, S.name); return c && !S.filled(c) && !(S.name === LIST_SEC && listShown(p)); });
+  const closed = SECTIONS.filter((S) => { const c = sectionCard(p, S.name); return c && !S.filled(c) && !(S.name === LIST_SEC ? listShown(p) : hasHist(p)); }); // [12-23] 변경 이력 표도 탭 전체에서 찾음 (제목 상자 밖에 그려져 늘 「표 없음」 → 불필요한 새로고침)
   if (!closed.length) { fileProbe(tab.label, '정상'); return; }
+  // [12-22] 이 화면을 열 때 화면 파일(chunk-*.css) 요청이 가끔 끊겨 목록 · 변경 이력 표가 통째로 빠짐
+  //   (.21 접속 로그 : 12-07~12-17 이전 버전 68번 열어 14건 · 12-22 2.9.15.0 263번 열어 70건 — 두 PC 모두, 2.9.15.0 에서 새로 생긴 것 아님)
+  //   → 「파일 못 불러옴」 이 실제로 기록된 때만 화면을 다시 엶 (최대 5번 · 횟수는 B10F_관찰 「파일재시도_탭」). 파일은 다 왔는데 표가 없으면 다시 열지 않고 아래에서 그대로 실패
+  const lost = pageLog.filter((x) => x.종류 === '파일 못 불러옴' && /\/static\/(css|js)\//.test(x.내용)).map((x) => x.내용.replace(/^.*\//, ''));
+  if (lost.length && fileRetry < 5) {
+    fileRetry += 1;
+    fileProbe(tab.label, '안보임');
+    fileRetryLog[tab.label] = [...(fileRetryLog[tab.label] || []), `${new Date().toLocaleTimeString('ko-KR')} ${[...new Set(lost)].join(', ')}`];
+    note(`파일재시도_${tab.label}`, fileRetryLog[tab.label]);
+    goTab(tab);
+    ensureOpen(tab);
+    return;
+  }
   if (n < 8) {
     if (n === 1 || n === 5) cy.wrap(sectionCard(p, closed[0].name), { log: false }).scrollIntoView({ log: false, ensureScrollable: false });
     cy.wait(1000, { log: false });
@@ -260,7 +275,7 @@ const ensureOpen = (tab, n = 0, clicks = 0, reopened = false, histWait = 0, hist
   histZero.add(tab.label);
 });
 // check 가 통과할 때까지 다시 읽음 → 읽은 값을 넘김
-const state = (tab, check) => { ensureOpen(tab); return pane(tab).should(($p) => {
+const state = (tab, check) => { cy.then(() => { fileRetry = 0; }); ensureOpen(tab); return pane(tab).should(($p) => {
   expect($p.length, '보이는 탭 내용').to.eq(1);
   expect(listShown($p[0]), `${tab.label} 「등록 필터 상세 보기」 내용이 화면에 보임 (화살표 ${listArrow($p[0])})`).to.eq(true);
   if (check) check(readState($p));

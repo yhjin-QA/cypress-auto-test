@@ -211,6 +211,12 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     // STEP 7: 보고 서브메뉴 
     // ==========================================
     cy.contains('button', '보고').click({ force: true });
+    // [12-22 · 2.9.15.0] 보고 메뉴에 하위 메뉴 「보고」 · 「보고서」 가 생김 — 왼쪽 「보고」 는 하위 메뉴만 열리므로 하위 메뉴 「보고」 를 한 번 더 누름 (없던 이전 빌드면 건너뜀 · Basic 06 과 같은 처리)
+    cy.wait(2000);
+    cy.get('body').then(($b) => {
+      const sub = $b.find('.v-list__tile__title').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && (e.innerText || '').trim() === '보고');
+      if (sub.length) { cy.wrap(sub.first()).click({ force: true }); cy.wait(2500); }
+    });
     cy.wait(2000);
     cy.log('--- 화면 검증 시작 ---');
     // [12-02] 로그인 직후 이상행위 모니터링 대시보드(실시간)가 그려지는 중이면 주소만 보고 화면으로 바뀌고 내용은 대시보드로 남는 경우가 있음

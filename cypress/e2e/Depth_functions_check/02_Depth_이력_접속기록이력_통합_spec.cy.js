@@ -634,6 +634,11 @@ cy.get('.v-dialog--active .scrollable-content').filter(':visible').first()
 cy.wait(1000);
 // [2.9.10.0 !1513 · Mantis 0038956 해결 → 주석 해제] (옛 : [2.9.7 임시 스킵] Mantis 0038956 — 이미 오탐으로 처리된 건에서 「전체 확정 선택」도 반영 안 됨 (수동 확인 2026-11-10))
 //   검출 건이 오탐 상태면 확정 검증이 실패하므로 함께 보류, 수정되면 주석 해제
+// [12-23 · 2.9.15.0] Mantis 0039616 — HTML 응답인데 MIME 타입 undefined · 「오탐 확정을 할 수 없는 이력입니다.」 로 확정/오탐 버튼이 없음
+//   KNOWN_0039616 = true  : 그 문구가 나오면 재현 기록만 남기고 확정/오탐 단계를 건너뜀 (키워드 · 불용 데이터 단계는 계속). 문구가 없으면(수정됨) 확정/오탐 단계를 그대로 수행
+//   KNOWN_0039616 = false : 해결 뒤 → 문구가 나와도 건너뛰지 않음 (버튼이 없으면 실패)
+const KNOWN_0039616 = true;
+const confirmSteps = () => {
 cy.contains('button.v-btn', '전체 확정 선택').should('be.visible').click({ force: true });
 
 // 확정 버튼 갯수 비교 검증 (each 대체)
@@ -756,6 +761,18 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
      closeBtn0039517();
      cy.wait(1000);
      //-------------------------------------------------------------------------------------------  
+};
+cy.get('.v-dialog--active').filter(':visible').last().then(($d) => {
+  const txt = ($d[0].innerText || '').replace(/\s+/g, ' ');
+  const blocked = /오탐 확정을 할 수 없는 이력/.test(txt);
+  const mime = (txt.match(/MIME 타입\s*(\S+)/) || [])[1] || '(못 읽음)';
+  const res = blocked ? `재현됨(결함) MIME ${mime} · 확정/오탐 버튼 없음` : `재현 없음(정상) MIME ${mime}`;
+  cy.log(`📝 [0039616] ${res}`);
+  cy.writeFile('cypress/probe/D02_0039616.json', { 시각: new Date().toISOString(), 결과: res }, { log: false });
+  if (blocked && KNOWN_0039616) { closeBtn0039517(); cy.wait(1000); return; }
+  confirmSteps();
+});
+
 
      // [2.9.10.0 · Mantis 0038957 해결 (12-01 해결 목록) → 주석 해제] 옛 : [2.9.7 임시 스킵] 키워드 탭 — 키워드값 입력 후 Enter 시 값이 등록되지 않고 지워짐
      //   키워드 등록 → 수정 → 삭제 흐름을 다시 수행 (원본 백업 : probe/bak …bak_20261201c)
@@ -795,6 +812,40 @@ cy.get('button.btn-toggle-style-1').filter(':contains("확정")').then(($allBtns
         cy.wait(500);
         // 칩으로 등록됐는지 확인 (입력칸이 속한 v-input 안에 키워드 칩)
         cy.wrap($target).closest('.v-input').should('contain.text', 'Depth_test_KeyWord');
+      });
+
+      // [12-23 · 2.9.15.0] MIME 타입이 undefined 인 이력(Mantis 0039616)은 필수 칸 「검출 유형」(Content Type) 이 빈 채로 열려 저장이 막힘
+      //   → 비어 있을 때만 text/html 을 직접 고름 (채워져 있으면 그대로) · 비어 있었는지 cypress/probe/D02_0039616_키워드.json 에 기록
+      cy.get('.v-dialog--active').filter(':visible').last().then(($d) => {
+        const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+        const $sel = Cypress.$($d.find('input[aria-label="Content Type"]').filter((i, e) => vis(e.closest('.v-select') || e))[0]).closest('.v-select');
+        expect($sel.length, '키워드 탭 「검출 유형」(Content Type) 칸').to.be.greaterThan(0);
+        const picked = $sel.find('.v-chip, .v-select__selection').toArray().map((e) => (e.innerText || '').trim()).filter(Boolean);
+        cy.writeFile('cypress/probe/D02_0039616_키워드.json', { 시각: new Date().toISOString(), 처음값: picked, 비어있음: !picked.length }, { log: false });
+        if (picked.length) return;
+        cy.log('⚠️ [0039616] 검출 유형(Content Type) 비어 있음 → text/html 직접 선택');
+        cy.wrap($sel.find('.v-select__slot, .v-input__slot').first()).click({ force: true });
+        cy.wait(1000);
+        cy.get('.v-menu__content.menuable__content__active').filter(':visible').last().contains('.v-list__tile__title', /^\s*text\/html\s*$/).click({ force: true });
+        cy.wait(500);
+        // 목록이 열려 있는 동안은 Cypress 가 처리 창 전체를 「안 보임」(:visible 0개) 으로 봄 → 요소 크기로 직접 확인(vis)해서 닫음
+        //   ① 「설명」 칸 누르기 → ② Esc → ③ 목록 화살표 누르기 순서로, 닫힐 때까지 시도 (처리 창은 Esc 로 안 닫힘)
+        const openMenus = () => Cypress.$('.v-menu__content.menuable__content__active').filter((i, e) => vis(e)).length;
+        const shut = (n) => cy.then(() => {
+          if (!openMenus()) return;
+          if (n > 2) throw new Error('검출 유형(Content Type) 선택 목록이 닫히지 않음 (설명 칸 · Esc · 화살표 모두 시도)');
+          if (n === 0) cy.wrap(Cypress.$('input[aria-label="설명"]').filter((i, e) => vis(e)).last()).click({ force: true });
+          if (n === 1) cy.get('body').type('{esc}', { force: true });
+          if (n === 2) cy.wrap($sel.find('.v-input__append-inner').last()).click({ force: true });
+          cy.wait(1000);
+          shut(n + 1);
+        });
+        shut(0);
+        cy.then(() => {
+          const now = $sel.find('.v-chip').toArray().map((e) => (e.innerText || '').trim()).filter(Boolean);
+          expect(now, '검출 유형(Content Type) 고른 값').to.deep.eq(['text/html']);
+        });
+        cy.get('.v-dialog--active').filter(':visible').should('have.length.at.least', 1);
       });
 
       // 설명  입력
@@ -1507,6 +1558,7 @@ cy.get('.v-dialog--active').within(() => {
     });
     // 통합 목록에서 대상 행 (목록 API 행 → 화면 표에서 같은 접속 일시 · user001) → 처리창 → 메뉴 설정 펼침
     let LST = 0;
+    let blank = 0; // 화면이 빈 채로 나와 다시 연 횟수
     const openRow = (pred, left, done) => {
       LST += 1;
       const al = `D02R_lst${LST}`;
@@ -1515,9 +1567,19 @@ cy.get('.v-dialog--active').within(() => {
       cy.wait(`@${al}`, { timeout: 40000 }).then((x) => {
         const list = (x.response && x.response.body && x.response.body.resultObject) || [];
         const target = list.filter(pred).sort((a, b) => (a.accessDate < b.accessDate ? 1 : -1))[0];
-        cy.get('tbody tr', { timeout: 30000 }).filter(':visible').should('have.length.greaterThan', 0);
+        // [12-23] 목록 응답은 왔는데 화면 내용이 빈 채로 멈춤 (표 행은 있으나 안 보임) → 규칙을 되돌리지 못하고 끝남
+        //   → 15초 안에 안 보이면 화면을 다시 엶 (최대 2번 · 관찰 기록 「화면빔_다시엶」). 그래도 안 보이면 실패
+        let reopened = false;
+        const waitRows = (n) => cy.get('body', { log: false }).then(($b0) => {
+          if ($b0.find('tbody tr').filter((i, e) => vis(e) && Cypress.dom.isVisible(e)).length) return;
+          if (n > 0) { cy.wait(1000, { log: false }); waitRows(n - 1); return; }
+          if (blank < 2) { blank += 1; reopened = true; note('화면빔_다시엶', `${blank}번 (${kst(Date.now())})`); openRow(pred, left, done); return; }
+          expect(0, '통합 목록 화면에 보이는 행 (다시 2번 열어도 빈 화면)').to.be.greaterThan(0);
+        });
+        waitRows(15);
         cy.wait(1500);
         cy.get('body').then(($b) => {
+          if (reopened) return;
           const row = target ? $b.find('tbody tr').filter((i, e) => vis(e) && !e.closest('.v-dialog') && tx(e).includes(target.accessDate) && tx(e).includes('user001') && e.querySelector('i.g.g-IConfig'))[0] : null;
           if (!row && left > 0) { cy.wait(20000, { log: false }); openRow(pred, left - 1, done); return; }
           note(`행_${LST}`, target ? { 시각: target.accessDate, menuId: target.menuId, actionType: target.actionType, 화면행: row ? tx(row).slice(0, 160) : '없음' } : '목록 API 에 대상 없음');

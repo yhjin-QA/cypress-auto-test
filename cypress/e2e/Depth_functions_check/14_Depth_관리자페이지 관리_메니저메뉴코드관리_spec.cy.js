@@ -40,7 +40,8 @@ const goScreen = () => {
   // [2.9.11.0 !1734-9 · Mantis 39327] 메뉴 이름 오타 정정 → 「매니저」 로만 통과
   cy.contains('.v-list__tile__title', /^\s*매니저 메뉴 코드 관리\s*$/).click({ force: true });
   cy.wait(4500);
-  cy.contains('.c-headline', '소속', { timeout: 15000 }).should('exist');
+  // [2.9.15.0 !2048-2 · Mantis 36182] 목록 제목 「소속 (전체)」 → 「사용자 (전체)」 (이전 빌드 제목도 허용)
+  cy.contains('.c-headline', /^\s*(소속|사용자)\s*\(전체\)\s*$/, { timeout: 15000 }).should('exist');
 };
 const search = () => {
   cy.get('input[aria-label="이름"]').filter(':visible').first().clear({ force: true }).type(NAME, { force: true });
@@ -72,8 +73,13 @@ const chosenAll = () => A.activeDialog().then(($d) => {
 });
 const closeMenu = () => { A.activeDialog().contains('조회가능 그룹 지정').click({ force: true }); cy.wait(500); };
 const clickItem = (label, item) => {
-  dlgSel(label).find('.v-select__slot').first().click({ force: true });
-  cy.wait(900);
+  // [12-23] 선택 목록이 한 번에 안 열려(열린 메뉴 0) 되돌리기에서 실패 → 목록이 보일 때까지 최대 3번 누름
+  const openSel = (n = 0) => {
+    dlgSel(label).find('.v-select__slot').first().click({ force: true });
+    cy.wait(900);
+    cy.get('body').then(($b) => { if (!$b.find('.v-menu__content').filter((i, e) => vis(e)).length && n < 2) openSel(n + 1); });
+  };
+  openSel();
   cy.get('body').then(($b) => {
     const menus = $b.find('.v-menu__content').filter((i, e) => vis(e));
     const tiles = menus.last().find('.v-list__tile__title').filter((i, e) => t(e) === item);

@@ -128,7 +128,9 @@ describe('14_Depth_관리자페이지 설정_관리자_운영이력_선택조회
     });
     cy.wait(1000);
     cy.get('body').type('{esc}');
-    cy.intercept('POST', '**/logcatch/common/com06/work-history').as('wh38707');
+    // [12-23] 첫 쪽 25건만 보던 것 → 정책 수명주기(08) 뒤에 계정 · 권한 테스트 이력이 25건 넘게 쌓이면 정책 기록이 뒤로 밀려 0건으로 읽음 (12-22 로컬 전체 수행)
+    //   → 이 검색만 500건까지 받음 (조회 요청의 건수만 바꿈)
+    cy.intercept('POST', '**/logcatch/common/com06/work-history', (req) => { if (req.body && typeof req.body === 'object') req.body.limit = 500; }).as('wh38707');
     cy.get('.v-btn__content').filter((i, e) => shown(e) && /^검색/.test(t(e))).first().click({ force: true });
     cy.wait('@wh38707', { timeout: 30000 }).then((x) => {
       const body = (x.response && x.response.body) || {};

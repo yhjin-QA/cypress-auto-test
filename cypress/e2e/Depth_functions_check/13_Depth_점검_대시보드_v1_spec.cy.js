@@ -652,7 +652,11 @@ cy.log('🎉 점검 대시보드 모든 차트 팝업 검증 완료!');
       // ---------- 1. 요청 2건 → 신규 기록 카드 ----------
       let SENT = '';
       cy.then(() => { SENT = kst(Date.now() - 5000).slice(11, 19); });
-      [1, 2].forEach(() => cy.task('crmFetch', { userId: 'user001', path: '/crm/dlp_tester.jsp', method: 'GET', maxBody: 0 }, { timeout: 90000, log: false }));
+      // [12-23] 보낸 결과를 확인하지 않아 「요청 실패」 와 「수집 안 됨」 을 구분할 수 없었음 → 응답 코드 기록 · 200 확인
+      [1, 2].forEach((n) => cy.task('crmFetch', { userId: 'user001', path: '/crm/dlp_tester.jsp', method: 'GET', maxBody: 0 }, { timeout: 90000, log: false }).then((r) => {
+        note(`0_보낸요청${n}`, { 시각: kst(Date.now()), 로그인: r.login, 상태: r.status, 오류: r.error });
+        expect(r.status, `CRM(.27) dlp_tester.jsp 요청 ${n} 응답 (200)`).to.eq(200);
+      }));
       const CARD = { 글자: null, 창: null };
       const hunt = (left) => cy.get('body').then(($b) => {
         $b.find('.flow-card-name').filter((i, e) => vis(e)).each((i, e) => { const k = tx(e); if (!SEEN.includes(k)) SEEN.push(k); });

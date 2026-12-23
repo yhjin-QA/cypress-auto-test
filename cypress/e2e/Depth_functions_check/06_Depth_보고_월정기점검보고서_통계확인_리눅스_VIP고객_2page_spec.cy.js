@@ -544,6 +544,12 @@ cy.get('.apexcharts-legend').eq(0).find('.apexcharts-legend-text').each(($legend
     // STEP : 보고 서브메뉴 이동
     // ==========================================
     cy.contains('button', '보고').click({ force: true });
+    // [12-22 · 2.9.15.0] 보고 메뉴에 하위 메뉴 「보고」 · 「보고서」 가 생김 — 왼쪽 「보고」 는 하위 메뉴만 열리므로 하위 메뉴 「보고」 를 한 번 더 누름 (없던 이전 빌드면 건너뜀 · Basic 06 과 같은 처리)
+    cy.wait(2000);
+    cy.get('body').then(($b) => {
+      const sub = $b.find('.v-list__tile__title').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && (e.innerText || '').trim() === '보고');
+      if (sub.length) { cy.wrap(sub.first()).click({ force: true }); cy.wait(2500); }
+    });
     cy.wait(2000);
     cy.log('--- 화면 검증 시작 ---');
     cy.get('.tab-btn').contains('접속기록 종합 보고서').closest('button').should('not.have.class', 'inactive');
