@@ -250,10 +250,26 @@ describe('로그캐치 사이트 테스트', () => {
             }
             clickSideMenu(menu);
 
+            // [12-23] 메뉴 관리에서 숨긴 하위 메뉴도 페이지 안(DOM)에는 남아 있어 「추가」로 잡힘
+            //   (.21 검출 > 개인정보 의심 확정 처리) → 화면에 보이는 하위 메뉴만 비교, 숨김 메뉴는 로그로만 표시
+            const isShown = (el) => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+            // 항목은 있는데 하나도 안 보이면 아직 펼쳐지는 중일 수 있어 한 번 더 기다림
+            cy.get('body').then(($b) => {
+              const items = [...$b.find(SUBMENU_ITEM)];
+              if (items.length && !items.some(isShown)) cy.wait(2000);
+            });
+
             cy.get('body').then(($body) => {
-              const names = [...$body.find(SUBMENU_ITEM)]
+              const items = [...$body.find(SUBMENU_ITEM)];
+              const names = items.filter(isShown)
                 .map((el) => el.innerText.trim())
                 .filter(Boolean);
+              const hidden = items.filter((el) => !isShown(el))
+                .map((el) => (el.textContent || '').trim())
+                .filter(Boolean);
+              if (hidden.length) {
+                cy.log(`🙈 [${label}][${menu}] 숨김 서브메뉴 (비교 제외): ${hidden.join(', ')}`);
+              }
 
               if (names.length === 0) {
                 cy.log(`➖ [${label}][${menu}] 서브메뉴 없음`);
@@ -280,6 +296,10 @@ describe('로그캐치 사이트 테스트', () => {
       });
 
       cy.then(() => {
+        // [12-24] 모든 메뉴의 서브메뉴가 0개면 메뉴가 펼쳐지지 않은 것 (12-23 .71 수행) → 전부 「삭제」로 기록하고 성공하지 않도록 실패 처리
+        if (Object.keys(current).length && Object.values(current).every((v) => !v.length)) {
+          throw new Error(`[${label}] 모든 메뉴에서 서브메뉴가 펼쳐지지 않음 — 메뉴 비교 불가 (수행 중 브라우저 창이 가려지거나 최소화됐는지 확인 후 다시 수행)`);
+        }
         cy.writeFile(F.diff, diffs);
       });
 
@@ -601,6 +621,10 @@ describe('로그캐치 사이트 테스트', () => {
 
     cy.then(() => {
       cy.writeFile('cypress/results/menu-all-diff.json', allDiffs);
+      // [12-24] 다른 서버를 이어서 수행하면 결과가 덮어써지므로 서버별로도 남김
+      cy.readFile(userResult.F.snap).then((user) => cy.readFile(adminResult.F.snap).then((admin) => {
+        cy.writeFile(`cypress/results/menu-result-${HOST}.json`, { 시각: new Date().toISOString(), 서버: HOST, 일반: user, 관리자: admin, 변경: allDiffs });
+      }));
       cy.writeFile('cypress/results/menu-alerts.json', alertLog);
       cy.writeFile('cypress/results/menu-labels.json', labelLog);
       cy.log('##################################################################');

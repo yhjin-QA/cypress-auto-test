@@ -1,20 +1,5 @@
 [
   {
-    "menu": "보고",
-    "type": "added",
-    "items": [
-      "보고",
-      "보고서"
-    ]
-  },
-  {
-    "menu": "검출",
-    "type": "added",
-    "items": [
-      "개인정보 의심 확정 처리"
-    ]
-  },
-  {
     "menu": "점검",
     "type": "added",
     "items": [
