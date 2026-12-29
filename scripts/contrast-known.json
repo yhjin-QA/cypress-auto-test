@@ -19,19 +19,21 @@
       "mantis": "0039220",
       "screen": "customAnomalyBehaviorPolicyDashboard",
       "target": "dashboard-empty__sub"
-    },
+    }
+  ],
+  "resolved_rules": [
     {
       "mantis": "0039624",
       "screen": "/report/renewal/configurations",
-      "target": "report-sample-note"
+      "target": "report-sample-note",
+      "해결": "2.9.16.0 !2039-15"
     },
     {
       "mantis": "0039625",
       "screen": "/report/renewal/output",
-      "target": "report-output-help"
-    }
-  ],
-  "resolved_rules": [
+      "target": "report-output-help",
+      "해결": "2.9.16.0 !2039-15"
+    },
     {
       "mantis": "0038972",
       "target": "반려 사유를 입력",
@@ -229,5 +231,5 @@
       "해결": "2.9.7.0_261105 (Mantis 종료 2026-11-17)"
     }
   ],
-  "_해결메모": "2026-11-23 : 2.9.8.0·2.9.9.0 릴리즈 노트에서 해결된 번호를 resolved_rules 로 옮김. 스크립트는 rules 만 읽으므로 재발하면 「미등록」으로 보임 / 2026-11-25 : 0038920 · 0038921 Mantis 종료(2.9.7.0_261105) → resolved_rules 로 옮김. 2.9.9.0 기준 다크 모드 Mantis 모두 종료"
+  "_해결메모": "2026-11-23 : 2.9.8.0·2.9.9.0 릴리즈 노트에서 해결된 번호를 resolved_rules 로 옮김. 스크립트는 rules 만 읽으므로 재발하면 「미등록」으로 보임 / 2026-11-25 : 0038920 · 0038921 Mantis 종료(2.9.7.0_261105) → resolved_rules 로 옮김. 2.9.9.0 기준 다크 모드 Mantis 모두 종료 / 2026-12-28 : 0039624 · 0039625 2.9.16.0 릴리즈 노트(!2039-15) 해결 → resolved_rules 로 옮김. 재발하면 「미등록」으로 보임"
 }

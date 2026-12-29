@@ -52,8 +52,10 @@ const currentState = () => {
     .toArray().some((el) => clean(el.textContent).length > 0);
   // [2026-12-23] 보고 > 보고서 > 데이터셋 정의의 추가 화면은 창이 아니라 같은 주소 · 같은 탭 안의 입력 영역 → 목록과 별도 상태로 검사
   const datasetForm = $(doc).find('textarea[aria-label="생성 SQL"]').filter(':visible').length > 0;
-  const key = `${path}|${tab}|${dlg}${datasetForm ? '|datasetForm' : ''}${editorText ? '|editor' : ''}`;
-  return { key, path, tab, dlg, datasetForm, scope: $dlg.length ? '.v-dialog--active' : null };
+  // [2026-12-29] 현황은 검색해도 주소 · 탭이 그대로라 결과(카드 · 차트)가 검사되지 않음 → 결과가 나오면 별도 상태로 한 번 더 검사
+  const statusResult = /\/status\//.test(path) && $(doc).find('.kpi-card-caption').filter(':visible').length > 0;
+  const key = `${path}|${tab}|${dlg}${datasetForm ? '|datasetForm' : ''}${statusResult ? '|statusResult' : ''}${editorText ? '|editor' : ''}`;
+  return { key, path, tab, dlg, datasetForm, statusResult, scope: $dlg.length ? '.v-dialog--active' : null };
 };
 
 // Cypress 12+ 제약: 덧씌운 명령 안에서 다른 cy 명령 뒤에 originalFn 을 부르면 멈춤
@@ -77,7 +79,7 @@ Cypress.Commands.overwrite('click', (originalFn, subject, ...args) => {
     return originalFn(subject, ...args);
   }
   seen.add(st.key);
-  const label = [st.path, st.tab, st.dlg ? `[창] ${st.dlg}` : '', st.datasetForm ? '[데이터셋 추가]' : '', st.key.endsWith('|editor') ? '[로그 출력]' : ''].filter(Boolean).join(' > ');
+  const label = [st.path, st.tab, st.dlg ? `[창] ${st.dlg}` : '', st.datasetForm ? '[데이터셋 추가]' : '', st.statusResult ? '[검색 결과]' : '', st.key.endsWith('|editor') ? '[로그 출력]' : ''].filter(Boolean).join(' > ');
 
   cy.isDarkTheme().then((dark) => {
     if (!dark) {
