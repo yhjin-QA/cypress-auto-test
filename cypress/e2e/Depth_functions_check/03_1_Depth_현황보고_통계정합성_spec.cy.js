@@ -12,6 +12,7 @@
 // ==========================================================================
 const A = require('../../support/anomaly');
 const S = require('../../support/status2916');
+const { compare14 } = require('../../support/report14');
 
 const { vis, tx, toNum } = S;
 const now = new Date();
@@ -403,6 +404,97 @@ describe(`03_1_Depth 현황 · 보고 통계 정합성 (${FROM} ~ ${TO})`, () =>
         T.finish(tab, { 선택: X.선택, 후보: X.후보, 기간: X.기간, 요청조건: X.요청조건 });
         cy.then(() => expect(C['접속 건수'], `${X.선택} 접속 건수 (0 이면 비교 의미 없음)`).to.be.greaterThan(0));
       });
+    });
+  });
+
+  // [12-29] 「개인정보접속 종합 보고서」(14) : 2026-11 분은 데이터셋이 없어(0039652) 만들 수 없음 → 데이터셋이 모두 준비된 가장 최근 기간으로 비교
+  //   기간에 집계한 날이 들어 있으면 그 뒤에 쌓인 접속은 보고서에 없음 → 기대값 = 전날까지의 통계 + 집계 시각까지의 원본 로그
+  //   기대값과 달라도 「전날까지의 통계 ~ 지금 통계」 사이면 집계 시점 차이로 보고 판정하지 않음(참고)
+  it('종합보고서 : 데이터셋 = 통계 테이블 = 원본 로그 (개인정보접속 종합 보고서)', { retries: 0 }, () => {
+    const T = newTable();
+    const X = {};
+    pg(`select period_start::text as "from", period_end::text as "to", max(updated_at)::text as made, count(distinct dataset_id)::text as n
+        from logcatch.report_renewal_dataset_execution where status = 'complete' and dataset_id = 'DS0054' group by 1,2 order by 2 desc, 1 desc limit 1`).then((r) => {
+      expect(r.length, '「개인정보접속 종합 보고서」 데이터가 준비된 기간').to.eq(1);
+      Object.assign(X, { from: r[0].from, to: r[0].to, 집계: r[0].made.slice(0, 19) });
+    });
+    cy.then(() => {
+      pg(`select distinct on (dataset_id) dataset_id, definition_json, target_key, updated_at::text as made, result_json
+          from logcatch.report_renewal_dataset_execution where period_start = '${X.from}' and period_end = '${X.to}' and status = 'complete' order by dataset_id, updated_at desc`).then((rows) => {
+        const obj = (v) => (typeof v === 'string' ? JSON.parse(v) : v) || {};
+        X.D = Object.fromEntries(rows.map((r) => { const j = obj(r.result_json); const f = obj(r.definition_json); return [r.dataset_id, { 이름: f.name, 생성: r.made, 대상: r.target_key, 열: j.columns, 잘림: j.truncated, 행수: (j.rows || []).length, rows: (j.rows || []).map((x) => Object.fromEntries((j.columns || []).map((c, i) => [String(c).toLowerCase(), x[i]]))), sql: f.generation_sql }]; }));
+        X.대상 = JSON.parse(Object.values(X.D).find((d) => d.대상 && JSON.parse(d.대상).length).대상).join(',');
+        // 데이터셋마다 집계 시각이 조금씩 다름 → 가장 이른 시각을 기준으로 함
+        save('종합보고서_데이터셋', { 기간: `${X.from} ~ ${X.to}`, 집계: X.집계, 대상: X.대상, 데이터셋: X.D });
+      });
+    });
+    cy.then(() => {
+      const day = X.집계.slice(0, 10);
+      X.부분 = day <= X.to; // 기간 안에 집계한 날이 들어 있음
+      const inBsn = `coalesce(bsn_id,0) in (${X.대상})`;
+      const cols = 'coalesce(sum(access_count),0)::text as access, coalesce(sum(privacy_access_count),0)::text as privacy_access, coalesce(sum(privacy_count),0)::text as privacy_count, coalesce(sum(download_count),0)::text as download';
+      const usage = (k, cond) => pg(`select ${cols} from logcatch.statistics_access_usage where stats_date between '${X.from}' and '${X.to}' and ${inBsn} ${cond}`).then((r) => { X[k] = r[0]; });
+      usage('지금통계', '');
+      usage('전날까지통계', X.부분 ? `and stats_date < '${day}'` : '');
+      pg(`select count(*)::text as access, count(*) filter (where is_privacy)::text as privacy_access, count(*) filter (where is_file_download)::text as download
+          from logcatch.access_log where access_date >= '${day}' and access_date <= '${X.집계}' and ${inBsn}`).then((r) => { X.당일원본 = X.부분 ? r[0] : { access: '0', privacy_access: '0', download: '0' }; });
+      pg(`select count(*)::text as n from logcatch.statistics_privacy_use where access_date >= '${day}' and access_date <= '${X.집계}' and ${inBsn}`).then((r) => { X.당일원본.privacy_count = X.부분 ? r[0].n : '0'; });
+      pg(`select to_char(access_date, 'YYYY-MM-DD HH24') as h, bsn_id::text as bsn, count(*)::text as n from logcatch.access_log where access_date >= '${day}' and access_date < '${nextDay(day)}' group by 1,2 order by 1,2`).then((r) => { X.집계한날_시간별 = r; });
+    });
+    // 나머지 데이터셋을 맞춰 볼 수 있게 통계 원자료를 남김 (앞 달 1일부터)
+    cy.then(() => {
+      const [y, m] = X.from.split('-').map(Number);
+      const since = S.ymd(new Date(y, m - 2, 1));
+      X.S = {};
+      const dump = (t) => pg(`select to_jsonb(s)::text as j from logcatch.${t} s where stats_date between '${since}' and '${X.to}' limit 60000`).then((r) => {
+        expect(r.length, `${t} 행 수 (60000행에서 잘리지 않음)`).to.be.lessThan(60000);
+        X.S[t.split('_')[1]] = r.map((x) => JSON.parse(x.j));
+        save(`종합보고서_통계_${t}`, { since, to: X.to, 행수: r.length, rows: X.S[t.split('_')[1]] });
+      });
+      ['statistics_access_usage', 'statistics_privacy_usage', 'statistics_alert_usage'].forEach(dump);
+      pg('select to_jsonb(g)::text as j from logcatch.tbr_opr_user_group g').then((r) => { X.부서 = r.map((x) => JSON.parse(x.j)); });
+      // 보고서에 들어간 마지막 통계 날짜(집계한 날의 전날 또는 기간 끝)까지의 원본 로그와 누적 통계
+      //   집계한 날의 접속이 이미 통계에 반영된 뒤 만들면 그날 수치도 보고서에 들어감 (12-29 17:26 분에서 확인)
+      const day = X.집계.slice(0, 10);
+      const d9 = ((X.D.DS0009 || {}).rows || [])[0];
+      X.당일포함 = X.부분 && (((X.D.DS0054 || {}).rows || []).some((r) => r.statsdate === day) || (!!d9 && N(d9.access_count) > N(X.전날까지통계.access)));
+      const end = X.부분 && !X.당일포함 ? day : nextDay(X.to);
+      const raw = `access_date >= '${X.from}' and ${X.당일포함 ? `access_date <= '${X.집계}'` : `access_date < '${end}'`} and coalesce(bsn_id,0) in (${X.대상})`;
+      pg(`select count(*) filter (where is_privacy)::text as privacy_access from logcatch.access_log where ${raw}`).then((r) => { X.원본 = r[0]; });
+      pg(`select privacy_type::text as t, count(*)::text as n from logcatch.statistics_privacy_use where ${raw} group by 1`).then((r) => {
+        X.유형원본 = Object.fromEntries(r.map((x) => [x.t, Number(x.n)]));
+        X.원본.privacy_count = sum(r.map((x) => x.n));
+      });
+      pg(`select coalesce(bsn_id,0)::text as b, coalesce(sum(privacy_count),0)::text as n, coalesce(sum(access_count),0)::text as a from logcatch.statistics_access_usage
+          where stats_date < '${end}' and coalesce(bsn_id,0) in (${X.대상}) group by 1`).then((r) => { X.누적 = Object.fromEntries(r.map((x) => [x.b, { n: Number(x.n), a: Number(x.a) }])); });
+    });
+    cy.then(() => {
+      const f = ((X.D.DS0009 || {}).rows || [])[0];
+      const bi = (X.D.BI0001 || {}).rows;
+      const add = (항목, 보고서, k) => {
+        const 전날 = N(X.전날까지통계[k]); const 지금 = N(X.지금통계[k]); const 기대 = 전날 + N(X.당일원본[k]);
+        const v = { 보고서, 기대, 전날까지통계: 전날, 집계시각까지원본: N(X.당일원본[k]), 지금통계: 지금 };
+        if (보고서 !== null && 보고서 !== 기대 && X.부분 && 보고서 >= 전날 && 보고서 <= 지금) T.note(항목, v, '집계 시점 차이 범위 안');
+        else T.add(항목, { 보고서, 기대 }, JSON.stringify(v));
+      };
+      add('접속 건수', f ? N(f.access_count) : null, 'access');
+      add('개인정보 접속 건수', f ? N(f.privacy_access_count) : null, 'privacy_access');
+      add('개인정보 접속 건수 (업무시스템 행 합계)', bi ? sum(bi.map((r) => r.privacy_access_count)) : null, 'privacy_access');
+      add('개인정보 개수', f ? N(f.privacy_count) : null, 'privacy_count');
+      add('다운로드 건수', f ? N(f.download_count) : null, 'download');
+      // 세부 항목 : 유형 · 업무시스템 · 부서 · 사용자 · 기간별 추이 · 이상행위 · 소명 · 누적
+      //   집계 뒤에 그날 접속이 더 들어왔으면 지금 통계와는 맞지 않음 → 세부 비교는 하지 않고 이유를 남김 (보고서를 다시 만들고 수행)
+      const 보고 = { access: f ? N(f.access_count) : null, privacy_access: f ? N(f.privacy_access_count) : null, privacy_count: f ? N(f.privacy_count) : null };
+      const ks = Object.keys(보고).filter((k) => 보고[k] !== null);
+      const 뒤에들어옴 = X.당일포함 && ks.every((k) => 보고[k] <= N(X.지금통계[k])) && ks.some((k) => 보고[k] < N(X.지금통계[k]));
+      if (뒤에들어옴) T.note('세부 항목 비교 안 함', { 보고서: 보고, 지금통계: X.지금통계 }, '집계 뒤에 접속이 더 들어옴 : 보고서를 다시 만든 뒤 수행');
+      const C = compare14(X.D, X.S, { from: X.from, to: X.to, day: X.집계.slice(0, 10), 부분: X.부분 && !X.당일포함, ids: X.대상.split(','), 부서: X.부서, 원본: X.원본, 유형원본: X.유형원본, 누적: X.누적 });
+      if (!뒤에들어옴) C.rows.forEach((r) => T.add(r.항목, r.값, r.메모));
+      // 부서 · 사용자 부분은 소속 부서마다 한 번씩 세어 보고서 전체보다 클 수 있음 → 판정하지 않고 값만 남김 (12-29 확인 중)
+      T.note('사용자 부분 전체 ↔ 보고서 전체', { 개수_사용자부분: C.사용자전체, 개수_보고서전체: C.보고서전체, 접속_사용자부분: C.사용자전체접속, 접속_보고서전체: C.보고서전체접속 }, '여러 부서에 속한 사용자를 부서마다 한 번씩 셈');
+      T.note('데이터셋별 행 수', Object.fromEntries(Object.entries(X.D).map(([id, d]) => [`${id} ${d.이름}`, d.행수])));
+      save('종합보고서_전체기록', { ...X, D: undefined, S: undefined });
+      T.finish('종합보고서', { 기간: `${X.from} ~ ${X.to}`, 집계: X.집계 });
     });
   });
 
