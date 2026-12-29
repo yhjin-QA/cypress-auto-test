@@ -123,6 +123,9 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     cy.contains('.side-sub-menu-title', '점검 대시보드').should('be.visible').click({ force: true });
     cy.url({ timeout: 15000 }).should('include', '/inspection/inspectionDashboard');
     cy.wait(2000);
+    // [2026-12-29 · 2.9.16.0] 기존 점검 대시보드 = 「종합 로그 점검」 탭 → 탭을 눌러 엶
+    const I = require('../../support/inspection');
+    I.openOverviewTab();
     cy.log('--- 화면 검증 시작 ---');
 
     // 설명: 'v-btn__content' 안에 '검색'이라는 글자가 있고, 눈에 보이는지 확인
@@ -134,20 +137,20 @@ describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
     //자동갱신안함 문구확인
     cy.contains('자동 갱신 안함').filter(':visible').should('be.visible');
     // 데이터량 확인
-    cy.contains('p', '개인정보 사용량').should('be.visible');
-    cy.contains('p', '발생 이력 수').should('be.visible');
-    cy.contains('p', '이상행위 발생 건수').should('be.visible');
+    cy.contains('.kpi-card-caption', I.LABEL.개인정보접속건수).should('be.visible');
+    cy.contains('.kpi-card-caption', I.LABEL.접속건수).should('be.visible');
+    cy.contains('.kpi-card-caption', I.LABEL.경보건수).should('be.visible');
     cy.contains('p', '접근 IP 주소').should('be.visible');
-    cy.contains('p', '정보 사용자').should('be.visible');
+    cy.contains('.kpi-card-caption', I.LABEL.접속계정수).should('be.visible');
     cy.contains('p', '접근 부서').should('be.visible');
 
     // 설명: 카드 제목(.v-card__title) 중에서 '개인정보 유형별 현황' 글자가 눈에 보이는지 확인
     cy.contains('.v-card__title', '개인정보 유형별 현황').should('be.visible');
-    cy.contains('.v-card__title', '부서별 개인정보 사용 TOP 10').should('be.visible');
-    cy.contains('.v-card__title', 'IP주소별 개인정보 사용 TOP 10').should('be.visible');
-    cy.contains('.v-card__title', '업무시스템별 개인정보 사용 현황').should('be.visible');
+    cy.contains('.v-card__title', I.LABEL.부서별).should('be.visible');
+    cy.contains('.v-card__title', I.LABEL.IP별).should('be.visible');
+    cy.contains('.v-card__title', I.LABEL.업무시스템별).should('be.visible');
     cy.contains('.v-card__title', '개인정보 사용자 TOP 10').should('be.visible');
-    cy.contains('.v-card__title', '이상행위 유형별 현황').should('be.visible');
+    cy.contains('.v-card__title', I.LABEL.이상행위).should('be.visible');
 
 
     // 기간 - 시작 날짜 달력 지정하기 -------------------------------------------------
@@ -521,7 +524,7 @@ clickChartAndVerifyPopup('개인정보 유형별 현황', () => {
 // 2. 부서별 개인정보 사용 TOP 10
 // ==========================================
 clickChartAndVerifyPopup('부서별 개인정보 사용 TOP 10', () => {
-  cy.contains('.v-card__title', '부서별 개인정보 사용 TOP 10')
+  cy.contains('.v-card__title', I.LABEL.부서별)
     .closest('.v-card')
     .within(() => {
       cy.get('path.apexcharts-bar-area').first().click({ force: true });
@@ -540,7 +543,7 @@ clickChartAndVerifyPopup('IP 주소별 개인정보 사용 TOP 10', () => {
 // 4. 업무시스템별 개인정보 사용 현황
 // ==========================================
 clickChartAndVerifyPopup('업무시스템별 개인정보 사용 현황', () => {
-  cy.contains('.v-card__title', '업무시스템별 개인정보 사용 현황')
+  cy.contains('.v-card__title', I.LABEL.업무시스템별)
     .closest('.v-card')
     .within(() => {
       cy.get('.apexcharts-legend-text').first().click({ force: true });
@@ -559,7 +562,7 @@ clickChartAndVerifyPopup('개인정보 사용자 TOP 10', () => {
 // 6. 이상행위 유형별 현황
 // ==========================================
 // [2.9.7] 이상행위 발생 건수가 0이면 차트 대신 '조회 결과가 존재하지 않습니다' 표시 → 범례가 없어 건너뜀
-cy.contains('.v-card__title', '이상행위 유형별 현황').closest('.v-card').then(($card) => {
+cy.contains('.v-card__title', I.LABEL.이상행위).closest('.v-card').then(($card) => {
   if ($card.find('span.apexcharts-legend-text').length === 0) {
     cy.log('⚠️ 이상행위 유형별 현황 데이터 없음(조회 결과 없음) - 차트 팝업 검증 건너뜀');
     return;
@@ -721,7 +724,10 @@ cy.log('🎉 점검 대시보드 모든 차트 팝업 검증 완료!');
         expect(PROF.창.제목, '[평소 사용 보기] 창 제목').to.match(/사원_1\s*·\s*AI개발2팀\s*·\s*평소 사용 현황/);
         const all = PROF.창.문구.join(' ');
         expect(all, '평소 사용 현황 기간 안내').to.include('최근 90일 동안의 합계입니다. 오늘은 빼고 셉니다.');
-        ['사용자 계정 합계', '접속 기록', '개인정보 건수', '정보주체 수', '파일 다운로드', '시간대', '접속 요일', '사용자 IP', '등록된 메뉴', '정규화 URI', '업무시스템', '개인정보 유형', '행위 유형']
+        // [2026-12-29 .21] 「개인정보 건수」 → 「개인정보 검출 항목 수」, 「정보주체 수」 → 「개인정보 검출 주체 수」 (이전 이름도 허용)
+        expect(all, '평소 사용 현황 「개인정보 검출 항목 수」').to.match(/개인정보 건수|개인정보 검출 항목 수/);
+        expect(all, '평소 사용 현황 「개인정보 검출 주체 수」').to.match(/정보주체 수|개인정보 검출 주체 수/);
+        ['사용자 계정 합계', '접속 기록', '파일 다운로드', '시간대', '접속 요일', '사용자 IP', '등록된 메뉴', '정규화 URI', '업무시스템', '개인정보 유형', '행위 유형']
           .forEach((s) => expect(all, `평소 사용 현황 「${s}」`).to.include(s));
         // 마지막 : 카드 클릭 → 그날 접속기록
         //   [2026-11-24 사용자 결정] Mantis 0039151 이 고쳐질 때까지 판정은 주석 처리(전체 실행 빨간불 방지) — 열린 창 제목만 기록 · 경고 로그

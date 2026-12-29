@@ -108,11 +108,14 @@ cy.log('🚀 점검 탭 클릭');
 // [2.9.9.0] 관리자 로그인 첫 화면 = 점검 > 이상행위 대시보드 (!1453)
 // [2.9.11.0 !1675] 점검 > 「모니터링 대시보드」로 분리 · 주소 /inspection/monitoringDashboard (이전 anomalyMonitoringDashboard)
 cy.url({ timeout: 15000 }).should('match', /\/inspection\/(anomalyMonitoring|monitoring)Dashboard/);
-cy.contains('button', '점검').click({ force: true });
+cy.contains('button:not(.tab-btn)', '점검').click({ force: true });
 // [2.9.9.0] '점검'을 누르면 하위 메뉴(점검 대시보드 / 이상행위 대시보드)가 열림
 cy.contains('.side-sub-menu-title', '점검 대시보드').should('be.visible').click({ force: true });
 cy.url({ timeout: 15000 }).should('include', '/inspection/inspectionDashboard');
 cy.wait(2000);
+// [2026-12-29 · 2.9.16.0] 기존 점검 대시보드 = 「종합 로그 점검」 탭 → 탭을 눌러 엶
+const I = require('../../support/inspection');
+I.openOverviewTab();
 cy.log('--- 화면 검증 시작 ---');
 
 // 검색 조건 헤더 + 검색 버튼 (숨겨진 중복 요소 방지 → :visible)
@@ -146,10 +149,8 @@ const checkDateRange = () => {
 checkDateRange();
 
 // [신규] 업무시스템 콤보박스
-cy.get('input[aria-label="업무시스템"]')
-  .filter(':visible')
-  .should('be.visible')
-  .and('have.attr', 'role', 'combobox');
+// [2026-12-29 · 2.9.16.0] 새 선택 부품으로 바뀌어 role=combobox 가 없음 → 선택칸이 보이는지만 확인
+cy.get('input[aria-label="업무시스템"]').closest('.v-input').filter(':visible').should('have.length.at.least', 1);
 
 // 자동갱신안함 문구 및 슬라이더 확인
 // [변경] 2.9.7 - '.item-margin' 클래스로 찾지 못함 → 글자 기준으로 확인
@@ -165,24 +166,24 @@ cy.get('.v-slider').filter(':visible').should('be.visible');
 // 카드 제목 확인
 const cardTitles = [
   '개인정보 유형별 현황',
-  '부서별 개인정보 사용 TOP 10',
-  'IP주소별 개인정보 사용 TOP 10',
-  '업무시스템별 개인정보 사용 현황',
+  I.LABEL.부서별,
+  I.LABEL.IP별,
+  I.LABEL.업무시스템별,
   '개인정보 사용자 TOP 10',
-  '이상행위 유형별 현황',
+  I.LABEL.이상행위,
 ];
 cardTitles.forEach((title) => {
   cy.contains('.v-card__title', title).should('be.visible');
 });
 
 // [신규] "이상행위 발생 건수" 요약 위젯 확인 (카드 제목이 아닌 별도 텍스트 위젯)
-cy.contains('이상행위 발생 건수').should('be.visible');
-cy.contains('이상행위 발생 건수')
+cy.contains('.kpi-card-caption', I.LABEL.경보건수).should('be.visible');
+cy.contains('.kpi-card-caption', I.LABEL.경보건수)
   .parents('.dynamic_chart')
   .find('h3')
   .invoke('text')
   .then((text) => {
-    expect(text.trim()).to.match(/^\d+\s*건$/);
+    expect(text.trim()).to.match(/^[\d,]+\s*건$/);
   });
 
 // ------------------------------------------
@@ -224,7 +225,7 @@ cy.get('.dynamic_chart').filter(':visible').each(($w) => {
 });
 
 // "이상행위 유형별 현황" - 차트가 그려졌는지만 확인 (데이터 유무와 무관)
-cy.contains('.v-card__title', '이상행위 유형별 현황')
+cy.contains('.v-card__title', I.LABEL.이상행위)
   .parents('.widget_content')
   .find('#apex-chart svg').should('exist');
 
@@ -245,7 +246,7 @@ cy.log('✅ 점검 대시보드 출력 및 차트 타이틀 확인 완료 ');
         req.continue((res) => { if (res.statusCode >= 500) apiErr.push(`${res.statusCode} ${req.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]}`); });
       });
       cy.log('🚀 점검 > 이상행위 대시보드');
-      cy.contains('button', '점검').click({ force: true });
+      cy.contains('button:not(.tab-btn)', '점검').click({ force: true });
       cy.contains('.side-sub-menu-title', '점검 대시보드').should('be.visible');
       cy.contains('.side-sub-menu-title', /^\s*(이상행위 대시보드|모니터링 대시보드)\s*$/).should('be.visible').click({ force: true });
       cy.wait(5000);
@@ -261,9 +262,9 @@ cy.log('✅ 점검 대시보드 출력 및 차트 타이틀 확인 완료 ');
       cy.wait(2000);
       cy.get('body').then(($b) => {
         const sw = $b.find('button').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && (e.textContent || '').trim() === '접속기록')[0];
-        if (sw && !$b.text().includes('사용자별 개인정보 사용량 TOP 10')) { cy.log('「이상행위」 보기 → 「접속기록」 보기로 전환'); cy.wrap(sw).click({ force: true }); cy.wait(3000); }
+        if (sw && !I.LABEL.사용자TOP.test($b.text())) { cy.log('「이상행위」 보기 → 「접속기록」 보기로 전환'); cy.wrap(sw).click({ force: true }); cy.wait(3000); }
       });
-      ['사용자별 개인정보 사용량 TOP 10', '부서별 개인정보 사용량 TOP 10', '업무시스템별 개인정보 사용량 TOP 10']
+      [I.LABEL.사용자TOP, I.LABEL.부서TOP, I.LABEL.업무TOP]
         .forEach((p) => cy.contains(p).scrollIntoView().should('be.visible'));
       cy.then(() => {
         if (apiErr.length) cy.log(`⚠️ 대시보드 API 오류 ${apiErr.length}건 (관찰) : ${[...new Set(apiErr)].join(' / ')}`);
@@ -280,6 +281,28 @@ cy.log('✅ 점검 대시보드 출력 및 차트 타이틀 확인 완료 ');
     cy.get('body').click('center', { force: true });
 
 
+  });
+
+  // ==========================================
+  // [2026-12-29 추가] 점검 대시보드 점검 화면 (2.9.17.0 기준)
+  //   보임 : 종합 로그 점검 / 이상행위 점검
+  //   숨김 : 서버 운영 점검 / 업무시스템별 로그 현황 / 내부 관리 계획 점검 (2.9.16.0 에서는 보이므로 실패함)
+  //   탭 구성이 맞는지, 누르면 화면이 바뀌고 비어 있지 않은지 확인 (화면별 세부 판정은 구조 확인 뒤 추가)
+  // ==========================================
+  it('점검 대시보드 점검 화면 (종합 로그 점검, 이상행위 점검)', () => {
+    const A = require('../../support/anomaly');
+    const { checkInspectionTabs } = require('../../support/inspection');
+    A.loginAdmin();
+    checkInspectionTabs({ record: 'U13_점검탭', judge: true });
+  });
+
+  // 숨김 판정과 따로 두어, 숨김 전(2.9.16.0)에도 이상행위 점검 화면은 확인됨
+  it('이상행위 점검 화면 구성', () => {
+    const A = require('../../support/anomaly');
+    const I = require('../../support/inspection');
+    A.loginAdmin();
+    I.openAnomalyTab();
+    I.checkAnomalyLayout();
   });
 });  
 

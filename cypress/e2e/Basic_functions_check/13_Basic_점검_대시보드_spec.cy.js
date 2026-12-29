@@ -121,10 +121,13 @@ describe('로그캐치 사이트 테스트', () => {
     // ==========================================
     cy.log('🚀 점검 탭 클릭');
     // [2.9.9.0] 관리자 로그인 첫 화면 = 점검 > 이상행위 대시보드, '점검'을 누르면 하위 메뉴(점검 대시보드 / 이상행위 대시보드)가 열림
-    cy.contains('button', '점검').click({ force: true });
+    cy.contains('button:not(.tab-btn)', '점검').click({ force: true });
     cy.contains('.side-sub-menu-title', '점검 대시보드').should('be.visible').click({ force: true });
     cy.url({ timeout: 15000 }).should('include', '/inspection/inspectionDashboard');
     cy.wait(2000);
+    // [2026-12-29 · 2.9.16.0] 기존 점검 대시보드 = 「종합 로그 점검」 탭 → 탭을 눌러 엶
+    const I = require('../../support/inspection');
+    I.openOverviewTab();
     cy.log('--- 화면 검증 시작 ---');
 
     // 설명: 'v-btn__content' 안에 '검색'이라는 글자가 있고, 눈에 보이는지 확인
@@ -138,21 +141,21 @@ describe('로그캐치 사이트 테스트', () => {
     
     // 2.9.1.262_r35274 버전에서 확인필요
     // 데이터량 확인
-    cy.contains('p', '개인정보 사용량').should('be.visible');
+    cy.contains('.kpi-card-caption', I.LABEL.개인정보접속건수).should('be.visible');
     //cy.contains('p', '개인정보 대량 접근').should('be.visible');
     //cy.contains('p', '업무시간 외 접근').should('be.visible');
-    cy.contains('p', '이상행위 발생 건수').should('be.visible');
+    cy.contains('.kpi-card-caption', I.LABEL.경보건수).should('be.visible');
     cy.contains('p', '접근 IP 주소').should('be.visible');
-    cy.contains('p', '정보 사용자').should('be.visible');
+    cy.contains('.kpi-card-caption', I.LABEL.접속계정수).should('be.visible');
     cy.contains('p', '접근 부서').should('be.visible');
 
     // 설명: 카드 제목(.v-card__title) 중에서 '개인정보 유형별 현황' 글자가 눈에 보이는지 확인
     cy.contains('.v-card__title', '개인정보 유형별 현황').should('be.visible');
-    cy.contains('.v-card__title', '부서별 개인정보 사용 TOP 10').should('be.visible');
-    cy.contains('.v-card__title', 'IP주소별 개인정보 사용 TOP 10').should('be.visible');
-    cy.contains('.v-card__title', '업무시스템별 개인정보 사용 현황').should('be.visible');
+    cy.contains('.v-card__title', I.LABEL.부서별).should('be.visible');
+    cy.contains('.v-card__title', I.LABEL.IP별).should('be.visible');
+    cy.contains('.v-card__title', I.LABEL.업무시스템별).should('be.visible');
     cy.contains('.v-card__title', '개인정보 사용자 TOP 10').should('be.visible');
-    cy.contains('.v-card__title', '이상행위 유형별 현황').should('be.visible');
+    cy.contains('.v-card__title', I.LABEL.이상행위).should('be.visible');
 
     //기능확인
     // 기간 - 시작 날짜 달력 지정하기 -------------------------------------------------
@@ -486,7 +489,7 @@ describe('로그캐치 사이트 테스트', () => {
       cy.intercept('GET', /statistics\/period-trend\/details\?dimension=bsn/).as('B13A_bsn');
       cy.intercept('GET', /statistics\/period-trend\/details\?dimension=user/).as('B13A_user');
       cy.get('body').type('{esc}');
-      cy.contains('button', '점검').click({ force: true });
+      cy.contains('button:not(.tab-btn)', '점검').click({ force: true });
       // [2.9.11.0 !1675] 점검 > 「모니터링 대시보드」 · 주소 /inspection/monitoringDashboard (이전 이상행위 대시보드 · anomalyMonitoringDashboard)
       cy.contains('.side-sub-menu-title', /^\s*(이상행위 대시보드|모니터링 대시보드)\s*$/).should('be.visible').click({ force: true });
       cy.url({ timeout: 15000 }).should('match', /\/inspection\/(anomalyMonitoring|monitoring)Dashboard/);
@@ -500,18 +503,18 @@ describe('로그캐치 사이트 테스트', () => {
       cy.wait(2000);
       cy.get('body').then(($b) => {
         const sw = $b.find('button').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && (e.textContent || '').trim() === '접속기록')[0];
-        if (sw && !$b.text().includes('최근 7일 개인정보 사용')) { cy.wrap(sw).click({ force: true }); cy.wait(3000); }
+        if (sw && !/최근 7일 개인정보 (사용|접속 건수)/.test($b.text())) { cy.wrap(sw).click({ force: true }); cy.wait(3000); }
       });
       // 1) 요약 카드
-      ['최근 7일 개인정보 사용', '오늘 접속기록', '개인정보 사용자'].forEach((l) => cy.contains(l).should('be.visible'));
-      ['사용자별 개인정보 사용량 TOP 10', '부서별 개인정보 사용량 TOP 10', '업무시스템별 개인정보 사용량 TOP 10'].forEach((l) => cy.contains('.board-title', l).should('be.visible'));
+      [I.LABEL.최근7일, '오늘 접속기록', '개인정보 사용자'].forEach((l) => cy.contains(l).should('be.visible'));
+      [I.LABEL.사용자TOP, I.LABEL.부서TOP, I.LABEL.업무TOP].forEach((l) => cy.contains('.board-title', l).should('be.visible'));
 
       // 2) 카드 값 = 업무시스템별 집계 합계 (어제까지 7일)
       cy.wait('@B13A_bsn', { timeout: 30000 }).then((x) => {
         expect(x.response.statusCode, '업무시스템별 집계 API').to.eq(200);
         const total = (x.response.body.resultObject || []).reduce((a, r) => a + (Number(r.privacyCount) || 0), 0);
         // 숫자가 0 부터 올라가는 효과가 있어, 최종 값이 될 때까지 재시도
-        cy.contains('최근 7일 개인정보 사용', { timeout: 15000 }).should(($l) => {
+        cy.contains(I.LABEL.최근7일, { timeout: 15000 }).should(($l) => {
           let box = $l[0];
           for (let i = 0; i < 4 && box && !/\d[\d,]*\s*건/.test(tx(box)); i += 1) box = box.parentElement;
           const shown = num((tx(box).match(/(\d[\d,]*)\s*건/) || [])[1]);
@@ -527,7 +530,7 @@ describe('로그캐치 사이트 테스트', () => {
         const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
         if (!top || top[1] === 0) { cy.log('ℹ️ 최근 7일 사용자별 사용량 없음 — 1위 비교 생략'); return; }
         cy.log(`사용자별 1위 API: ${top[0]} ${top[1]}`);
-        cy.contains('.board-title', '사용자별 개인정보 사용량 TOP 10').closest('header').parent().should(($p) => {
+        cy.contains('.board-title', I.LABEL.사용자TOP).closest('header').parent().should(($p) => {
           const text = tx($p[0]);
           expect(text, '사용자별 TOP 10 에 API 1위 사용자').to.include(top[0]);
           expect(text, '사용자별 TOP 10 에 API 1위 사용량').to.include(top[1].toLocaleString('en-US'));
@@ -556,8 +559,8 @@ describe('로그캐치 사이트 테스트', () => {
       cy.get('body').should(($b) => expect($b.find('*').filter((i, e) => vis(e) && e.children.length === 0 && tx(e) === '사용자별 묶음 간격').length, '취소 후 고급 조건 창 닫힘').to.eq(0));
 
       // 7) 크게 보기 (사용자별 TOP 10) — 같은 제목이 크게 한 번 더 보이면(창 · 겹침 화면) 열린 것으로 판단
-      const TT = '사용자별 개인정보 사용량 TOP 10';
-      const titles = ($b) => $b.find('*').filter((i, e) => vis(e) && e.children.length === 0 && tx(e) === TT).length;
+      const TT = I.LABEL.사용자TOP;
+      const titles = ($b) => $b.find('*').filter((i, e) => vis(e) && e.children.length === 0 && TT.test(tx(e))).length;
       cy.contains('.board-title', TT).closest('header').find('button[aria-label="크게 보기"]').scrollIntoView().click({ force: true });
       cy.wait(1500);
       cy.get('body').then(($b) => {
@@ -569,7 +572,7 @@ describe('로그캐치 사이트 테스트', () => {
       });
       cy.screenshot('B13A_크게보기', { capture: 'viewport' });
       cy.get('body').should(($b) => {
-        const open = titles($b) >= 2 || $b.find('.v-dialog--active, [role=dialog]').filter((i, e) => vis(e) && tx(e).includes(TT)).length > 0;
+        const open = titles($b) >= 2 || $b.find('.v-dialog--active, [role=dialog]').filter((i, e) => vis(e) && TT.test(tx(e))).length > 0;
         expect(open, '「크게 보기」 로 사용자별 TOP 10 확대 화면').to.eq(true);
       });
       cy.get('body').type('{esc}');
@@ -592,6 +595,18 @@ describe('로그캐치 사이트 테스트', () => {
     cy.get('body').click('center', { force: true });
 
 
+  });
+
+  // ==========================================
+  // [2026-12-29 추가] 점검 대시보드 > 이상행위 점검 — 기간 변경 · 위젯 확대 · 레이아웃 편집 취소 (저장 안 함)
+  // ==========================================
+  it('이상행위 점검 기본동작 체크', () => {
+    const A = require('../../support/anomaly');
+    const I = require('../../support/inspection');
+    A.loginAdmin();
+    I.openAnomalyTab();
+    I.checkAnomalyLayout();
+    I.checkAnomalyActions();
   });
 });  
 
