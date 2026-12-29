@@ -1,3 +1,11 @@
+// [12-29 · 2.9.16.0] 수행에서 제외 (파일은 보관) — 옛 보고 화면 「접속기록 종합 보고서」(추가 · 미리보기 · 확장자 선택)가 없어져 이 시나리오를 수행할 수 없음
+//   대신 검증하는 스크립트
+//     수치 비교 (이력 = 현황 = 보고서 = DB)       : Depth_functions_check/03_1_Depth_현황보고_통계정합성_spec.cy.js
+//     보고서 만들기 · 미리보기 · PDF/PPTX 다운로드 : Basic_functions_check/06_Basic_보고_spec.cy.js
+//     보고 화면 구성                              : UI_Module_Full_Check/07_보고_spec.cy.js
+//   옛 화면이 있는 이전 버전에서 수행하려면 : --env OLD_REPORT=1
+const describeOldReport = Cypress.env('OLD_REPORT') ? describe : describe.skip;
+
 // [2.9.7 현행화] 기간 입력칸 helper — 2.9.5.0부터 aria-label="기간"/라벨 '기간'이 비어 있어 달력 아이콘(event)으로 찾음
 const dateInputs = () =>
   cy.get('.v-input__icon--prepend-inner i.material-icons')
@@ -82,7 +90,7 @@ const checkPeriodKept = (when) => {
   });
 };
 
-describe('로그캐치 Depth 배포점검목록 동작 테스트', () => {
+describeOldReport('로그캐치 Depth 배포점검목록 동작 테스트', () => {
   
   // [2.9.7 보류] Mantis 0038964 — 보고서를 저장할 때마다 대상기간이 하루씩 앞당겨짐 (11-09 저장 → 11-08 → 11-07)
   //   확장자별 저장/재오픈을 반복하는 이 시나리오는 통계 없는 날짜로 밀려 내보내기 실패 → 이슈 해결 전까지 전체 skip

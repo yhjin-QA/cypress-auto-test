@@ -158,10 +158,25 @@ module.exports = defineConfig({
             const stats = fs.statSync(resolvedPath);
             return {
               size: stats.size, // 파일 용량 (bytes)
+              mtimeMs: stats.mtimeMs, // 마지막으로 바뀐 시각 (같은 이름을 덮어쓴 파일 구분)
               isFile: stats.isFile() // 파일 여부(디렉토리 등과 구분)
             };
           }
           return null; // 파일이 없으면 null 반환
+        },
+
+        // [12-29 · 2.9.16.0] 내려받은 보고서 파일 확인 : 크기 · 형식(PDF 머리글 / PPTX 압축) · PPTX 안의 글자
+        reportFileInfo(filePath) {
+          const p = path.resolve(filePath);
+          if (!fs.existsSync(p)) return { size: 0, ok: false, text: '' };
+          const size = fs.statSync(p).size;
+          if (/\.pdf$/i.test(p)) return { size, ok: fs.readFileSync(p).subarray(0, 5).toString('latin1') === '%PDF-', text: '' };
+          try {
+            const AdmZip = require('adm-zip');
+            const slides = new AdmZip(p).getEntries().filter((e) => /^ppt\/slides\/slide\d+\.xml$/.test(e.entryName));
+            const text = slides.map((e) => [...e.getData().toString('utf8').matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((m) => m[1]).join(' ')).join('\n');
+            return { size, ok: slides.length > 0, text };
+          } catch (e) { return { size, ok: false, text: '', error: String(e.message || e) }; }
         },
 
 

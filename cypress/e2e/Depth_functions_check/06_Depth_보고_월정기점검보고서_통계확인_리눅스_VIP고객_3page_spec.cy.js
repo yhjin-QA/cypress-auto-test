@@ -1,3 +1,11 @@
+// [12-29 · 2.9.16.0] 수행에서 제외 (파일은 보관) — 옛 보고 화면 「접속기록 종합 보고서」(추가 · 미리보기 · 확장자 선택)가 없어져 이 시나리오를 수행할 수 없음
+//   대신 검증하는 스크립트
+//     수치 비교 (이력 = 현황 = 보고서 = DB)       : Depth_functions_check/03_1_Depth_현황보고_통계정합성_spec.cy.js
+//     보고서 만들기 · 미리보기 · PDF/PPTX 다운로드 : Basic_functions_check/06_Basic_보고_spec.cy.js
+//     보고 화면 구성                              : UI_Module_Full_Check/07_보고_spec.cy.js
+//   옛 화면이 있는 이전 버전에서 수행하려면 : --env OLD_REPORT=1
+const describeOldReport = Cypress.env('OLD_REPORT') ? describe : describe.skip;
+
 // [2.9.7 현행화] 기간 입력칸 helper — 달력 아이콘(event) 기준
 const dateInputs = () =>
   cy.get('.v-input__icon--prepend-inner i.material-icons')
@@ -37,7 +45,7 @@ const dateInputs = () =>
   });
 
 /**코드 시작  */
-describe('로그캐치 사이트 테스트', () => {
+describeOldReport('로그캐치 사이트 테스트', () => {
   
   // [2.9.7 보류] Mantis 0038961 — 통계가 정상 생성된 날짜(어제)도 현황 > 업무 시스템 별 조회가 400(No Data Found)이라
   //   업무시스템 목록에서 리눅스_VIP고객을 선택할 수 없음 → 이슈 해결 전까지 전체 skip (해결 후 it.skip → it 로 복원)
@@ -216,10 +224,10 @@ cy.log(`📅 동적 기간 세팅 준비 완료: ${currentMonthText} ${firstDayN
     cy.wait(3000); // 서브 메뉴가 펼쳐질 시간 대기
     
     cy.log('--- 현황 > 업무시스템 별 탭 클릭  ---');
-    cy.get('.tab-btn').contains('업무 시스템 별').should('be.visible').click({ force: true });
+    cy.get('.tab-btn').contains(/업무\s*시스템 별/).should('be.visible').click({ force: true });
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
-    cy.get('.tab-btn').contains('업무 시스템 별').closest('button').should('not.have.class', 'inactive');
+    cy.get('.tab-btn').contains(/업무\s*시스템 별/).closest('button').should('not.have.class', 'inactive');
     // 'c-headline' 클래스를 가진 요소 중에 '파일 다운로드' 글자가 존재하는지 확인
     cy.contains('.c-headline', '검색 조건').should('exist');
 
@@ -650,7 +658,8 @@ cy.get('@dynamicChartData2').then((chartData2) => {
 
                   // [관찰 2026-12-17 · 2.9.14.0] 등록된 결함 2건 — 실패시키지 않고 재현 여부만 기록. 해결되면 확인 조건으로 바꿈
                   //   0039578 : 개인정보 유형에 「null data」 행 / 0039577 : 「업무 시스템 현황」 개인정보 사용량에 접속기록 건수가 표시됨
-                  cy.log(`📝 [0039578] 「null data」 행: ${/null data/.test(cleanText) ? '재현됨(결함)' : '재현 없음(정상)'}`);
+                  // [12-28 · 2.9.16.0 !2039-16 해결] 0039578 기록만 → 판정
+                  cy.then(() => expect(/null data/i.test(cleanText), '[0039578] 개인정보 사용 현황에 「null data」 행 있음').to.eq(false));
                   //   0039577 은 0039509(해결 버전 2.9.15.0)와 같은 원인 — 값이 사용량으로 바뀌거나, 칸 이름이 건수 쪽으로 바뀌면 정상으로 봄
                   cy.root().invoke('text').then((pageText) => {
                       const page = pageText.replace(/\s+/g, ' ');
@@ -660,6 +669,8 @@ cy.get('@dynamicChartData2').then((chartData2) => {
                       if (!m) { cy.log('📝 [0039577 · 0039509] 업무 시스템 현황 표를 찾지 못함 — 화면 확인 필요'); return; }
                       const v = parseInt(m[1].replace(/,/g, ''), 10);
                       const sameName = /개인정보 사용량/.test(table.slice(0, m.index));
+                      // [12-28] !2039-12 는 리뉴얼 보고서 기준이라 이 보고서는 아직 기록만 → 결과를 보고 판정으로 바꿈
+                      cy.writeFile('cypress/probe/D06_0039577.json', { 시각: new Date().toISOString(), 칸이름_개인정보사용량: sameName, 보고서건수: v, 현황건수: chartSum, 표글자: table.slice(0, 300) }, { log: false });
                       cy.log(`📝 [0039577 · 0039509] 칸 이름 「개인정보 사용량」 ${sameName ? '그대로' : '바뀜'} · ${v}건 / 현황 ${chartSum}건 → ${sameName && v !== chartSum ? '재현됨(결함)' : '재현 없음(정상)'}`);
                   });
               });

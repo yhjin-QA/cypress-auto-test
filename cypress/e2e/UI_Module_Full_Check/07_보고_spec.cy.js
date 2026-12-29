@@ -167,11 +167,7 @@ describe('로그캐치 사이트 테스트', () => {
       cy.wait('@rrView', { timeout: 20000 }).then((x) => obs07('정기보고서_상태조회_응답', `${x.response && x.response.statusCode} ${JSON.stringify((x.response && x.response.body) || '').slice(0, 120)}`));
       cy.wait(1500);
       cy.url().should('include', '/report/renewal');
-      // [관찰] 경로 표시 링크에 /logcatch 가 빠짐 → 누르면 HTTP 404
-      cy.get('.v-breadcrumbs a').then(($a) => {
-        const bad = $a.toArray().map((e) => e.getAttribute('href') || '').filter((h) => /^\/(?!logcatch)/.test(h));
-        obs07('경로표시_링크_logcatch빠짐', bad.length ? `재현됨(결함) ${bad.join(', ')}` : '재현 없음(정상)');
-      });
+      // [12-29 사용자 확인] 화면 위 경로 표시(보고 > 보고서)는 눌리지 않는 글자 → 링크 주소 관찰(/logcatch 빠짐)은 결함이 아니라서 뺌
 
       // ---- 보고서 (정기 보고서 목록) ----
       cy.get('.tab-btn').filter((i, e) => vis07(e)).then(($t) => {
@@ -289,7 +285,12 @@ describe('로그캐치 사이트 테스트', () => {
       const hasNew = tiles.includes('보고서');
       const hasOld = tiles.includes('보고');
       cy.log(`📝 보고 하위 메뉴: ${tiles.filter((x) => /^보고/.test(x)).join(', ') || '(없음 — 바로 이동)'}`);
-      if (!hasNew && !hasOld) { oldReport07(); return; }
+      // [12-29 · 2.9.16.0] 하위 메뉴 없이 「보고」 가 바로 새 화면(/report/renewal/output)으로 이동 → 주소로 구분
+      if (!hasNew && !hasOld) {
+        cy.wait(1500);
+        cy.url().then((u) => { if (/\/report\/renewal/.test(u)) newReport07(); else oldReport07(); });
+        return;
+      }
       if (hasOld) {
         cy.get('.v-list__tile__title').filter((i, e) => vis07(e) && tx07(e) === '보고').first().click({ force: true });
         cy.wait(2500);

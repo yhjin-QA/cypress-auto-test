@@ -1,12 +1,3 @@
-// [12-10 · Mantis 0039517] 엑셀 다운로드 태스크가 날짜 변환 오류('20260201')로 끝나지 않고 로그를 수 GB 기록 → .21 /home 100% · 서비스 응답 없음
-//   진행 중 태스크가 남으면 뒤 요청(엑셀 · 내보내기)도 처리되지 않음 (0039483 증상 동반)
-//   → 수정 빌드 전까지 서버 파일 다운로드 요청 단계를 보내지 않고 「생략」만 기록. 수정 확인되면 false 로 바꿀 것
-const SKIP_EXCEL_0039517 = false; // [12-15] 2.9.12.0 확인 위해 원복 (다시 문제 생기면 true)
-const skipExcel0039517 = (key, what) => {
-  cy.log(`⏭️ [0039517] ${what} 생략 — 엑셀 다운로드 태스크 결함 (디스크 가득 참 장애 재발 방지)`);
-  cy.writeFile(`cypress/probe/${key}_엑셀생략.json`, { 시각: new Date().toISOString(), 단계: what, 생략_0039517: '엑셀 다운로드 태스크 미종료·로그 수 GB 기록 결함으로 수정 빌드 전까지 생략' }, { log: false });
-};
-
 /******/ (() => { // webpackBootstrap
 /******/ 	"use strict";
 /*!********************************!*\
@@ -43,7 +34,7 @@ describe('로그캐치 사이트 테스트', () => {
   });
 
   
-  it('로그캐치 기본동작 체크', () => {
+  it('로그캐치 기본동작 체크', { retries: 0 }, () => {
 
     // ==========================================
     // STEP 1: 로그인
@@ -117,323 +108,122 @@ describe('로그캐치 사이트 테스트', () => {
     //로그인 성공
 
     // ==========================================
-    // STEP 7: 보고 서브메뉴 
+    // STEP 7: 보고
+    //   [12-29 · 2.9.16.0] 기존 「접속기록 종합 보고서」 목록(추가 · 수정 · 내보내기)이 없어지고 새 화면(보고서 · 보고서 관리 · 통계 데이터)만 남음
+    //   → 기간 조회 → 보고서 목록 창 → 보고서 만들기 → 미리보기 → PDF · PPTX 다운로드로 다시 작성
+    //   화면 구성 확인은 UI 07, 수치 비교는 Depth 03_1. 이전 화면용 코드는 Basic_functions_check_backup_20261109
     // ==========================================
-    cy.contains('button', '보고').click({ force: true });
-    cy.wait(2000);
-    // [12-22 · 2.9.15.0] 보고 메뉴에 하위 메뉴 「보고」 · 「보고서」 가 생김 (보고서 리뉴얼) — 왼쪽 「보고」 는 하위 메뉴만 열고 화면은 그대로
-    //   → 하위 메뉴 「보고」 를 눌러 [보고 > 보고 > 접속기록 종합 보고서] 목록으로 이동 (윤호 확인) · 하위 메뉴가 없던 이전 빌드면 건너뜀
-    cy.get('body').then(($b) => {
-      const sub = $b.find('.v-list__tile__title').filter((i, e) => !!(e.offsetWidth || e.offsetHeight) && (e.innerText || '').trim() === '보고');
-      if (sub.length) { cy.wrap(sub.first()).click({ force: true }); cy.wait(2500); }
+    const S = require('../../support/status2916');
+    const { vis, tx } = S;
+    const t0 = new Date();
+    const FROM = S.ymd(new Date(t0.getFullYear(), t0.getMonth() - 1, 1));
+    const TO = S.ymd(new Date(t0.getFullYear(), t0.getMonth(), 0));
+    const REPORT = '월 정기점검 보고서';
+    const OUT = { 기간: `${FROM} ~ ${TO}`, 보고서: REPORT };
+    const save = () => cy.writeFile('cypress/probe/B06_보고서.json', OUT, { log: false });
+    const dlg = () => cy.get('.v-dialog--active', { timeout: 15000 }).filter(':visible').last();
+    // 보고서 목록 창에서 REPORT 행 (「월간 개인정보 …」 와 섞이지 않게 앞글자로 비교)
+    const rowOf = ($b) => $b.find('.report-period-dialog tbody tr').toArray().filter((e) => vis(e) && tx(e).replace(/^check_box\w*\s*/, '').startsWith(REPORT))[0];
+    const iconBtn = (row, icon) => [...row.querySelectorAll('button')].find((e) => tx(e) === icon);
+    const clickIcon = (icon) => cy.get('body').then(($b) => {
+      const r = rowOf($b);
+      const x = r && iconBtn(r, icon);
+      if (!x || x.disabled) throw new Error(`「${REPORT}」 의 ${icon} 버튼을 누를 수 없음 — ${r ? tx(r) : '행 없음'}`);
+      cy.wrap(x).click({ force: true });
     });
-    cy.contains('.c-headline', '보고서 목록', { timeout: 15000 }).should('be.visible');
 
-    // ==========================================
-    // 페이지수 5-> 25 개 옵션 변경 
-    // ==========================================
-    // 1. 엉뚱한 화살표 대신, 화면 하단에 '5'라고 적혀있는 페이지 선택 박스를 콕 집어 클릭합니다.
-    cy.contains('.v-select__selection', '5').click({ force: true });
-    cy.wait(1000); // 콤보박스 메뉴가 스르륵 열릴 때까지 대기
-    // 2. 열린 메뉴(.v-menu__content) 안에서 '25'을 찾아서 클릭합니다.
-    // (클래스명에 얽매이지 않고 텍스트 '25'을 포함한 요소를 강제 클릭하도록 유연하게 작성)
-    cy.get('.v-menu__content').filter(':visible').contains('25') .click({ force: true });
-    // 3. 목록이 25개로 갱신될 시간을 넉넉히 줍니다.
+    cy.contains('button', '보고').click({ force: true });
+    cy.wait(3500);
+    cy.url().should('include', '/report/renewal');
+    cy.contains('.c-headline', '검색 조건').should('exist');
+
+    // 1) 지난달로 조회 → 그 달의 행만 나옴
+    S.setPeriod(FROM, TO);
+    cy.get('button').filter((i, e) => vis(e) && /^(search\s*)?검색$/.test(tx(e))).first().click({ force: true });
+    cy.wait(4000);
+    cy.get('tbody tr', { timeout: 20000 }).filter((i, e) => vis(e) && /\d{4}-\d{2}-\d{2} ~ \d{4}-\d{2}-\d{2}/.test(tx(e))).should(($r) => {
+      const p = $r.toArray().map((e) => (tx(e).match(/\d{4}-\d{2}-\d{2} ~ \d{4}-\d{2}-\d{2}/) || [])[0]);
+      expect(p, `${FROM} ~ ${TO} 조회 결과`).to.include(`${FROM} ~ ${TO}`);
+    });
+    cy.log('✅ 기간 조회 확인');
+
+    // 2) 보고서 목록 창
+    cy.get('tbody tr').filter((i, e) => vis(e) && tx(e).includes(`${FROM} ~ ${TO}`)).first().find('button')
+      .filter((i, e) => /보고서 목록/.test(tx(e))).first().click({ force: true });
     cy.wait(3000);
-    
-    cy.log('--- 화면 검증 시작 ---');
-    cy.get('.tab-btn').contains('접속기록 종합 보고서').closest('button').should('not.have.class', 'inactive');
-    cy.contains('.c-headline', '보고서 목록').should('exist');
-    // v 아이콘 확인하는 코드
-    cy.get('.v-icon').filter(':visible').contains('keyboard_arrow_down').should('be.visible');
-    // 표 문구열 확인
-    cy.get('th').filter(':visible').contains('보고서 이름').should('be.visible');
-    cy.get('th').filter(':visible').contains('생성일').should('be.visible');
-    cy.get('th').filter(':visible').contains('생성자').should('be.visible');
-    cy.get('th').filter(':visible').contains('조건').should('be.visible');
-    cy.get('th').filter(':visible').contains('설명').should('be.visible');
-    cy.get('th').filter(':visible').contains('삭제').should('be.visible');
+    dlg().find('.report-period-dialog').should('exist');
+    ['보고서 이름', '준비 상태', '비고', '동작'].forEach((h) => dlg().contains('th', h).should('exist'));
+    cy.get('body').then(($b) => { OUT.만들기전 = tx(rowOf($b)); save(); });
 
-    
-    // 보고 기능 확인 //------------------------------
-    // 월 정기점검 보고서 클릭
-    cy.contains('a', '월 정기점검 보고서').click({ force: true });
-    cy.wait(1000);
-    // 보고서이름 월 정기점검 보고서 -> 자동화 Test 보고서 이름 고치기
-    cy.get('input[aria-label="보고서 이름"]').filter(':visible').closest('.v-input').find('.v-input__slot').first().click({ force: true });
-    cy.wait(1000);
-    cy.get('input[aria-label="보고서 이름"]').filter(':visible').first().clear({ force: true }).type('자동화 Test 보고서', { force: true });
-    cy.wait(1000);
-    // 설명 월 정기점검 보고서 -> 자동화 Test 기록입니다. 내용 고치기
-    cy.get('input[aria-label="설명"]').filter(':visible').closest('.v-input').find('.v-input__slot').first().click({ force: true });
-    cy.wait(1000);
-    cy.get('input[aria-label="설명"]').filter(':visible').first().clear({ force: true }).type('자동화 Test 기록입니다.', { force: true });
-    //보고서 종류 콤보박스 열기 
-    cy.get('input[aria-label="보고서 종류"]').closest('.v-input').find('.v-input__slot').click({ force: true });
-    cy.wait(1000);
-    // 보고서 종류중 월 정기점검 보고서 (행위) 선택하는 코드
-    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', '월 정기점검 보고서 (행위)').should('be.visible').click({ force: true });
-    cy.wait(1000);
-     //확장자 종류 콤보박스 열기 
-    cy.get('input[aria-label="확장자"]').closest('.v-input').find('.v-input__slot').click({ force: true });
-    cy.wait(1000);
-    // 확장자 종류중 docx 선택하는 코드
-    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', 'docx').should('be.visible').click({ force: true });
-    cy.wait(1000);
-    
-    // 저장버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
+    // 받은 파일 찾기 : 같은 이름을 덮어쓸 수도 있어 이름이 새로 생겼거나, 누른 뒤에 바뀐 파일을 찾음
+    const listFiles = (ext) => cy.task('readDirectory', 'cypress/downloads', { log: false }).then((all) => {
+      const M = {};
+      all.filter((x) => new RegExp(`\\.${ext}$`, 'i').test(x)).forEach((x) => {
+        cy.task('getFileStats', `cypress/downloads/${x}`, { log: false }).then((st) => { M[x] = JSON.stringify(st); });
+      });
+      return cy.then(() => cy.wrap(M, { log: false }));
+    });
+    const waitFile = (ext, before, left = 30) => listFiles(ext).then((M) => {
+      const n = Object.keys(M).find((x) => M[x] !== before[x]);
+      if (n) return cy.wrap(n, { log: false });
+      if (left <= 0) throw new Error(`${ext} 파일이 60초 안에 생기지 않음`);
+      cy.wait(2000, { log: false });
+      return waitFile(ext, before, left - 1);
+    });
+    const checkFile = (what, ext, before) => waitFile(ext, before).then((n) => {
+      cy.wait(1500);
+      cy.task('reportFileInfo', `cypress/downloads/${n}`).then((f) => {
+        OUT.파일.push({ 단계: what, 이름: n, 크기: f.size, 형식맞음: f.ok });
+        save();
+        expect(f.ok, `${what} ${n} 파일 형식`).to.eq(true);
+        expect(f.size, `${what} ${n} 크기`).to.be.greaterThan(1000);
+      });
+    });
+    OUT.파일 = [];
 
-    // 등록한 보고서 행위, 확장자 수정 & 등록한 보고서 검증 ///
-    //자동화 Test 보고서 이름 클릭
-    cy.contains('a', ' 자동화 Test 보고서').click({ force: true });
-    cy.wait(1000); 
-    //보고서 종류 콤보박스 열기 
-    cy.get('input[aria-label="보고서 종류"]').closest('.v-input').find('.v-input__slot').click({ force: true });
-    cy.wait(1000);
-    // 보고서 종류중 '개인정보접속 종합 보고서' 선택하는 코드
-    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', '개인정보접속 종합 보고서').should('be.visible').click({ force: true });
-    cy.wait(1000);
-     //확장자 종류 콤보박스 열기 
-    cy.get('input[aria-label="확장자"]').closest('.v-input').find('.v-input__slot').click({ force: true });
-    cy.wait(1000);
-    // 확장자 종류중 xlsx 선택하는 코드
-    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', 'xlsx').should('be.visible').click({ force: true });
-    cy.wait(1000); 
-    // 저장버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
-    cy.wait(1000);
+    // 3) 보고서 만들기 (행의 ▶ 버튼)
+    //   [12-29 수행] 누르면 바로 만들어져 「보고서를 생성했습니다.」 가 나오고 PDF 가 자동으로 받아짐 (확인 창 없음)
+    //   비고의 「생성 시각」 은 통계 데이터를 만든 시각이라 바뀌지 않음 → 응답 · 안내 문구 · 받은 파일로 확인
+    //   이미 만든 보고서를 다시 만들면 DB 생성 기록(report_renewal_output_history)도 늘지 않음 (12-29 16:33 수행) → 기록만 하고 판정하지 않음
+    const history = (key) => cy.task('queryPostgresDB', `select count(*)::text as n, max(created_at)::text as at from logcatch.report_renewal_output_history where period_start = '${FROM}' and period_end = '${TO}'`, { log: false })
+      .then((r) => { if (!r) throw new Error('보고서 생성 기록 DB 조회 실패'); OUT[key] = r[0]; save(); });
+    cy.intercept('POST', '**/report-renewal/configurations/*/make').as('make');
+    history('생성기록_전');
+    listFiles('pdf').then((before) => {
+      clickIcon('play_arrow');
+      cy.wait('@make', { timeout: 300000 }).then((x) => {
+        OUT.만들기응답 = x.response && x.response.statusCode;
+        save();
+        expect(OUT.만들기응답, '보고서 만들기 응답').to.eq(200);
+      });
+      cy.contains('보고서를 생성했습니다.', { timeout: 30000 }).should('exist');
+      cy.screenshot('B06_만들기_누른뒤', { capture: 'viewport', overwrite: true });
+      checkFile('만들기 PDF', 'pdf', before);
+    });
+    history('생성기록_후');
+    cy.get('body').then(($b) => { OUT.만든뒤 = tx(rowOf($b)); save(); expect(OUT.만든뒤, '만든 뒤 준비 상태').to.include('준비됨'); });
+    cy.log('✅ 보고서 만들기 확인');
 
-  
+    // 4) 미리보기 (PDF 가 iframe 으로 열림) → 취소로 닫기
+    clickIcon('visibility');
+    cy.get('iframe.report-output-preview', { timeout: 60000 }).should('be.visible').and(($f) => expect($f.attr('src'), '미리보기 주소').to.match(/^blob:/));
+    cy.wait(2000);
+    cy.screenshot('B06_미리보기', { capture: 'viewport', overwrite: true });
+    dlg().find('button').filter((i, e) => tx(e) === '취소').first().click({ force: true });
+    cy.get('iframe.report-output-preview').should('not.exist');
+    cy.log('✅ 미리보기 확인');
 
-    //자동화 Test 보고서 이름 클릭
-    cy.contains('a', '자동화 Test 보고서').click({ force: true }); 
-    cy.wait(1000);
-    // 다시 보고서 이름 초기화 시키기
-    cy.get('input[aria-label="보고서 이름"]').filter(':visible').closest('.v-input').find('.v-input__slot').first().click({ force: true });
-    cy.wait(1000);
-    cy.get('input[aria-label="보고서 이름"]').filter(':visible').first().clear({ force: true }).type('월 정기점검 보고서', { force: true });
-    cy.wait(1000);
-    //보고서 종류 콤보박스 열기 
-    cy.get('input[aria-label="보고서 종류"]').closest('.v-input').find('.v-input__slot').click({ force: true });
-    cy.wait(1000);
-    // 보고서 종류중 '개인정보접속 종합 보고서' 선택하는 코드
-    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', '월 정기점검 보고서').should('be.visible').click({ force: true });
-    cy.wait(1000);
-     //확장자 종류 콤보박스 열기 
-    cy.get('input[aria-label="확장자"]').closest('.v-input').find('.v-input__slot').click({ force: true });
-    cy.wait(1000);
-    // 확장자 종류중 pdf 선택하는 코드
-    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', 'pdf').should('be.visible').click({ force: true });
-    cy.wait(1000);
-    // 저장버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
-    // 보고서 이름 변경확인 
-    cy.contains('a', '월 정기점검 보고서').should('be.visible');
-
-    
-
-    // 보고서 목록에 추가 
-    // 동그란 플러스 버튼 클릭 
-    cy.get('.grid-add-button').should('exist').then(($btn) => {
-        $btn[0].click(); 
-           });
-    
-    cy.wait(1000);
-
-    // 보고서 추가화면에서 보고서이름 입력
-    cy.get('input[aria-label="보고서 이름"]').filter(':visible').first().clear({ force: true }).type('추가보고서_auto', { force: true });
-    cy.wait(1000);
-    // 보고서 추가화면에서 보고서설명 작성 
-    cy.get('input[aria-label="설명"]').filter(':visible').first().clear({ force: true }).type('추가 보고서입니다.', { force: true });
-    cy.wait(1000);
-    
-    // 보고서 추가화면에서 보고서 종류 선택 - 월 정기점검 보고서(행위_Mongo)
-    //보고서 종류 콤보박스 열기 
-    cy.get('input[aria-label="보고서 종류"]').closest('.v-input').find('.v-input__slot').click({ force: true });
-    cy.wait(1000);
-    // 보고서 종류 콤보박스에서  '개인정보접속 종합 보고서' 선택하는 코드
-    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', '개인정보접속 종합 보고서').should('be.visible').click({ force: true });
-    cy.wait(1000);
-    cy.get('body').type('{esc}');
-    cy.wait(1000);
-
-    // 보고서 추가화면에서 업무시스템 - 리눅스_배송관리 선택
-    //cy.get('.v-icon').filter(':visible').contains('arrow_drop_down').click();
-    //cy.wait(1000);
-    //cy.get('input[aria-label="업무시스템"]').filter(':visible').click({ force: true });
-    cy.get('input[aria-label="업무시스템"]').closest('.v-input__slot').click({ force: true });
-   
-    // 업무시스템중 리눅스_배송관리 클릭하는 코드
-    //cy.contains('.v-list__tile__title', '리눅스_배송관리').should('be.visible').click();
-    cy.get('.v-menu__content').filter(':visible').find('.v-list__tile__title').contains('리눅스_배송관리').scrollIntoView().click({ force: true });          
-    cy.wait(1000);
-    // 검색조건 클릭하여 선택한 컨텍스트 메뉴 닫기
-    cy.get('body').type('{esc}');
-
-    //확장자 종류 콤보박스 열기 
-    cy.get('input[aria-label="확장자"]').closest('.v-input').find('.v-input__slot').click({ force: true });
-    cy.wait(1000);
-    // 확장자 종류중 ppt 선택하는 코드
-    //cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', 'ppt').should('be.visible').click({ force: true });
-    // 1. 드롭다운 컨테이너를 먼저 찾고, 내부를 맨 아래로 스크롤합니다.
-    cy.get('.v-menu__content:visible').should('be.visible').scrollTo('bottom', { duration: 500 }); // 부드럽게 끝까지 내림
-
-    // 2. 이제 나타난 'ppt' 항목을 클릭합니다.
-    cy.contains('.v-list__tile__title', 'ppt').click({ force: true });
-    cy.wait(1000);
-
-    // 저장버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
-    cy.wait(1000);
- 
-    
-  // [신규] "대상기간에 통계가 없거나 진행중입니다" 알림창 예외처리------------------------------------------
- cy.get('body').then(($body) => {
-  const hasAlert = $body.find('.ca-msg:contains("대상기간에 통계가 없거나 진행중입니다")').length > 0;
-
-  if (hasAlert) {
-    cy.log('⚠️ 통계 없음/진행중 알림창 발생 - 확정 클릭 후 취소로 처리');
-
-    // 알림창 확정 버튼 클릭
-    cy.contains('.ca-msg', '대상기간에 통계가 없거나 진행중입니다').should('be.visible');
-    cy.contains('.v-btn__content', '확정').filter(':visible').click({ force: true });
-    cy.wait(500);
-
-    // 저장이 아닌 취소 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('취소').click({ force: true });
-    cy.wait(1000);
-
-    // [신규] 추가보고서_auto는 생성 안 됐으므로, 기존 "월 정기점검보고서" 클릭으로 대체
-    cy.log('ℹ️ 추가보고서_auto 미생성 - 기존 "월 정기점검보고서" 클릭으로 대체 진행');
-    cy.contains('a', '월 정기점검 보고서').should('be.visible');
-    cy.contains('a', '월 정기점검 보고서').click({ force: true });
-    cy.wait(1000);
-
-  } else {
-    // 기존 정상 흐름: 종합보고서 목록에 추가한 추가보고서_auto가 있는지 확인
-    cy.log('✅ 저장 성공 - 추가보고서_auto 클릭 진행');
-    cy.contains('a', '추가보고서_auto').should('be.visible');
-    cy.contains('a', '추가보고서_auto').click({ force: true });
-    cy.wait(1000);
-
-//--------------------------------------------------------------------------------------
-    //반복설정 OFF-ON으로 변경
-    cy.get('input[aria-label="반복설정"]').click({ force: true });
-    cy.wait(1000);
-    //클릭 후, 해당 요소의 aria-checked 속성이 'true'로 on상태로 바뀌었는지 확인합니다.
-    cy.get('input[aria-label="반복설정"]').should('have.attr', 'aria-checked', 'true');
-    cy.wait(1000);
-    
-
-    //반복설정 ON으로 변경시 대상기간 종료일자 -> 기간 설정으로 변경됨. 
-    //기간 콤보박스 열기
-    cy.get('input[aria-label="기간"]').closest('.v-input').find('.v-input__slot').click({ force: true });
-    // 기간 : 1년 선택
-    cy.get('.v-menu__content').filter(':visible').contains('.v-list__tile__title', '1년').should('be.visible').click({ force: true });
-
-    // 저장 버튼 클릭 
-    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true });
-    cy.wait(1000);
-
-    cy.contains('a', '추가보고서_auto').click({ force: true });
-    cy.wait(1000);
-     // 기간 1년 변경 확인 검증
-    cy.get('span[title="1년"]').should('be.visible').and('have.text', '1년'); 
-
-     // 취소버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('저장').click({ force: true }); 
-
-
-    // 추가보고서_auto 가 여러개 존재한다면 다 삭제하도록 코드-----------------------------------
-    // 1. 반복 삭제를 수행할 함수를 정의합니다.
-     const deleteAllReports = () => {
-       // body 전체를 가져와서 동기적으로 검사합니다.
-       cy.get('body').then(($body) => {
-         // 만약 화면(행)에 '추가보고서_auto'라는 글자가 1개라도 남아있다면?
-         if ($body.find('tr:contains("추가보고서_auto")').length > 0) {
-      
-           // --- [삭제 로직 시작] ---
-           // 가장 위에 있는 '추가보고서_auto' 행을 찾아서 휴지통 클릭
-           cy.contains('tr', '추가보고서_auto').find('.fa-trash').closest('button').then(($btn) => {
-                 $btn[0].click(); // [필살기] 강제 클릭
-             });
-
-           // 삭제 확인 팝업 처리
-           cy.contains('삭제하시겠습니까?').should('be.visible');
-           cy.wait(1000); // 팝업 애니메이션 안정화 대기
-      
-           cy.get('.v-btn__content').filter(':visible').contains('확인').click({ force: true });
-           // 삭제 후 목록이 갱신될 시간을 잠깐 줍니다.
-           cy.wait(1000);
-
-           // --- [삭제 로직 끝] --
-           // 중요! 다 지웠는지 확인하기 위해 자기 자신을 다시 호출합니다. (재귀)
-           deleteAllReports();
-      
-          } else {
-           // 더 이상 '추가보고서_auto'가 없다면 로그를 남기고 종료합니다.
-            cy.log('모든 중복 보고서 삭제 완료!');
-         }
-       });
-     };
-
-      // 2. 정의한 함수를 실행합니다.
-      deleteAllReports();
-
-      // 3. 마지막으로 정말 다 사라졌는지 최종 검증합니다.
-      cy.contains('a', '추가보고서_auto').should('not.exist');
+    // 5) PDF · PPTX 다운로드 → 파일 형식과 크기 확인
+    ['PDF', 'PPTX'].forEach((fmt) => {
+      dlg().find('.report-format-toggle button').filter((i, e) => tx(e) === fmt).first().click({ force: true });
       cy.wait(1000);
-     //--------------------------------------------------------------------------------------
+      listFiles(fmt).then((before) => {
+        clickIcon('file_download');
+        checkFile(`${fmt} 다운로드`, fmt, before);
+      });
+    });
+    cy.log('✅ PDF · PPTX 다운로드 확인');
 
-      
-    
- 
-    if (!SKIP_EXCEL_0039517) {
-    // 내보내기 & 다운로드 확인--------------------------------
-    // 월 정기점검 보고서 클릭
-    cy.contains('a', '월 정기점검 보고서').click({ force: true });
-    cy.wait(1000);
-    // 내보내기 버튼 클릭
-    cy.get('.v-btn__content').filter(':visible').contains('내보내기').click({ force: true }); 
-    cy.wait(1000);
-
-
-    // 파일다운로드 알림창 확인 
-    cy.get('.v-snack__content', { timeout: 10000 }).should('be.visible').and('contain', '파일 다운로드를 요청했습니다');
-    //파일다운로드 알림창 사라졌는지 확인
-    // 알림창이 사라질 때까지(보통 3~5초 뒤) 기다렸다가 안 보이는지 체크
-    cy.get('.v-snack__content', { timeout: 10000 }).should('not.be.visible');
-    
-    //실제 로컬 폴더 다운로드 시간 주기
-    cy.wait(3000);
-
-    
-    // [검증] 다운로드 폴더를 확인합니다.
-    // 수행시 기존에 다운로드 받아두었던 파일은 자동으로 지움(사전초기화)
-    // 폴더경로 : C:\Users\user\Desktop\CypressWork\cypress\downloads
-    cy.task('readDirectory', 'cypress/downloads').then((files) => {
-    // files: 다운로드 폴더에 있는 모든 파일 이름들의 리스트
-  
-    // 조건에 맞는 파일 찾기 (이름에 '월+정기점검+보고서'이 있고, 확장자가 '.pdf'인 것)
-     const myFile = files.find(file => file.includes('월+정기점검+보고서') && file.endsWith('.pdf'));
-
-     // 로그 출력
-     if (myFile) {
-      cy.log(`✅ 다운로드 성공! 파일명: ${myFile}`);
-     }
-
-     // 검증: 파일이 존재해야 함 (없으면 에러 발생)
-       expect(myFile).to.not.be.undefined; 
-     });
-
-
-    cy.log('✅  내보내기 - 파일 다운로드  확인 완료!');
-    } else { skipExcel0039517('B06_월정기점검', '월 정기점검 보고서 내보내기'); } // SKIP_EXCEL_0039517
-
-  }
-});
-    
     // ==========================================
     // [FINAL] 테스트 종료 및 메뉴 닫기
     // ==========================================
