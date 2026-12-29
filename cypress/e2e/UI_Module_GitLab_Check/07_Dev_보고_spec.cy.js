@@ -159,6 +159,7 @@ describe('로그캐치 사이트 테스트', () => {
       cy.get('body').then(($b) => { if ($b.find('.v-dialog--active:visible').length) { cy.get('body').type('{esc}', { force: true }); cy.wait(1000); } });
       cy.get('body').should(($b) => expect($b.find('.v-dialog--active:visible').length, '열린 창 없음').to.eq(0));
     };
+    const TABS07 = { 관리: false, 통계: false };
     const newReport07 = () => {
       // 상태 조회 요청 응답 기록 (12-18 .71 : 403 Permission Denied → 「상태를 확인하지 못함」)
       cy.intercept('GET', '**/report-renewal/configurations/view*').as('rrView');
@@ -167,17 +168,17 @@ describe('로그캐치 사이트 테스트', () => {
       cy.wait('@rrView', { timeout: 20000 }).then((x) => obs07('정기보고서_상태조회_응답', `${x.response && x.response.statusCode} ${JSON.stringify((x.response && x.response.body) || '').slice(0, 120)}`));
       cy.wait(1500);
       cy.url().should('include', '/report/renewal');
-      // [관찰] 경로 표시 링크에 /logcatch 가 빠짐 → 누르면 HTTP 404
-      cy.get('.v-breadcrumbs a').then(($a) => {
-        const bad = $a.toArray().map((e) => e.getAttribute('href') || '').filter((h) => /^\/(?!logcatch)/.test(h));
-        obs07('경로표시_링크_logcatch빠짐', bad.length ? `재현됨(결함) ${bad.join(', ')}` : '재현 없음(정상)');
-      });
+      // [12-29 사용자 확인] 화면 위 경로 표시(보고 > 보고서)는 눌리지 않는 글자 → 링크 주소 관찰(/logcatch 빠짐)은 결함이 아니라서 뺌
 
       // ---- 보고서 (정기 보고서 목록) ----
       cy.get('.tab-btn').filter((i, e) => vis07(e)).then(($t) => {
         const names = $t.toArray().map(tx07);
         cy.log(`📝 위쪽 탭: ${names.join(' · ')}`);
-        expect(names, '위쪽 탭 3개').to.have.length(3);
+        // [12-29 · 2.9.16.0 .71] 「정기 보고서」 탭 하나만 보임 (12-28 메뉴 감지 결과도 같음) → 첫 탭은 꼭 확인하고, 안 보이는 탭은 기록한 뒤 건너뜀 (탭 구성 변화는 02_Dev_메뉴변경감지가 확인)
+        expect(names.some((n) => T_LIST.test(n)), `위쪽 탭에 보고서 목록 탭 있음 (${names.join(' · ')})`).to.eq(true);
+        TABS07.관리 = names.some((n) => T_SET.test(n));
+        TABS07.통계 = names.includes('통계 데이터');
+        obs07('위쪽탭', names.join(' · '));
       });
       goTop07(T_LIST);
       cy.contains('.c-headline', '검색 조건').should('exist');
@@ -193,6 +194,8 @@ describe('로그캐치 사이트 테스트', () => {
       A07.dumpScreen('U07R_1_정기보고서');
       cy.log('✅ 보고서 > 보고서(정기) 확인');
 
+      cy.then(() => {
+      if (!TABS07.관리) { cy.log('ℹ️ 「보고서 관리」 탭이 보이지 않음 — 건너뜀'); return; }
       // ---- 보고서 관리 > 보고서 템플릿 ----
       goTop07(T_SET);
       ['보고서 템플릿', '보고서 정책', '데이터셋 정의'].forEach((l) => innerTab07(l).should('be.visible'));
@@ -269,6 +272,10 @@ describe('로그캐치 사이트 테스트', () => {
       thHas07(['데이터셋 ID', '사용처']); // 취소 후 목록으로 돌아옴
       cy.log('✅ 보고서 관리 > 데이터셋 정의 확인 (추가 화면 열기 · 취소)');
 
+      });
+
+      cy.then(() => {
+      if (!TABS07.통계) { cy.log('ℹ️ 「통계 데이터」 탭이 보이지 않음 — 건너뜀'); return; }
       // ---- 통계 데이터 (생성 · 재시도 · 다시 계산은 누르지 않음) ----
       goTop07(/^통계 데이터$/);
       cy.url().should('include', '/report/renewal/statistics');
@@ -279,6 +286,7 @@ describe('로그캐치 사이트 테스트', () => {
       cy.get('@rrExec.all').then((xs) => { const x = xs[xs.length - 1]; obs07('통계데이터_실행결과조회_응답', x ? `${x.response && x.response.statusCode} ${JSON.stringify((x.response && x.response.body) || '').slice(0, 120)}` : '(요청 없음)'); });
       A07.dumpScreen('U07R_5_통계데이터');
       cy.log('✅ 보고서 > 통계 데이터 확인');
+      });
     };
 
     cy.contains('button', '보고').click({ force: true });
@@ -289,7 +297,12 @@ describe('로그캐치 사이트 테스트', () => {
       const hasNew = tiles.includes('보고서');
       const hasOld = tiles.includes('보고');
       cy.log(`📝 보고 하위 메뉴: ${tiles.filter((x) => /^보고/.test(x)).join(', ') || '(없음 — 바로 이동)'}`);
-      if (!hasNew && !hasOld) { oldReport07(); return; }
+      // [12-29 · 2.9.16.0] 하위 메뉴 없이 「보고」 가 바로 새 화면(/report/renewal/output)으로 이동 → 주소로 구분
+      if (!hasNew && !hasOld) {
+        cy.wait(1500);
+        cy.url().then((u) => { if (/\/report\/renewal/.test(u)) newReport07(); else oldReport07(); });
+        return;
+      }
       if (hasOld) {
         cy.get('.v-list__tile__title').filter((i, e) => vis07(e) && tx07(e) === '보고').first().click({ force: true });
         cy.wait(2500);

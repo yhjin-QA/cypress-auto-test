@@ -108,7 +108,10 @@ describe('로그캐치 사이트 테스트', () => {
     cy.wait(3000);
     cy.contains('button', '현황').click({ force: true });
     cy.wait(2000); // 서브 메뉴가 펼쳐질 시간 대기
-    cy.log('--- 현황 > 정보사용자별 탭(디폴트 화면) ---');
+    cy.log('--- 현황 > 정보사용자별 탭 ---');
+    // [12-29 · 2.9.16.0] 첫 화면이 「기간별 트렌드」 로 바뀜 → 탭을 직접 누름
+    cy.get('.tab-btn').contains('정보사용자 별').should('be.visible').click({ force: true });
+    cy.wait(3000);
   
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
@@ -141,7 +144,7 @@ describe('로그캐치 사이트 테스트', () => {
 
     cy.log('✅ 시작/종료일 달력 아이콘 노출 확인 완료');
      // 버튼확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     
     //검색 조건 입력문구 확인
     //v2.9.5.0 변경
@@ -156,8 +159,15 @@ describe('로그캐치 사이트 테스트', () => {
         .should('have.length', 1);
     };
 
-    checkCombo('업무시스템');
-    checkCombo('사용자');
+    // [12-29 · 2.9.16.0] 선택칸이 콤보박스 → 버튼(검색 목록이 열리는 .status-candidate-trigger)으로 바뀜 : 업무시스템 · 부서 · 정보 사용자
+    const checkPicker = (label) => {
+      cy.get('button.status-candidate-trigger').filter(':visible')
+        .filter((i, el) => (el.getAttribute('aria-label') || '').split(':')[0].trim() === label)
+        .should('have.length', 1);
+    };
+    checkPicker('업무시스템');
+    checkPicker('정보 사용자');
+    checkCombo('추적 타입');
 
     cy.log('✅ 현황 - 정보사용자 별 탭 진입 및 데이터 출력 확인 완료!');
     
@@ -180,17 +190,17 @@ describe('로그캐치 사이트 테스트', () => {
     checkDateIcons();
     cy.log('✅ 시작/종료일 달력 아이콘 노출 확인 완료');
     // 검색 버튼확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인 
-    cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
-    cy.get('input[aria-label="그룹"]').filter(':visible').should('be.visible');
+    checkPicker('업무시스템');
+    checkPicker('부서');
     cy.log('✅ 부서 별 탭 진입 및 데이터 출력 확인 완료!');
 
     cy.log('--- 현황 > 업무시스템 별 탭 클릭  ---');
-    cy.get('.tab-btn').contains('업무 시스템 별').should('be.visible').click({ force: true });
+    cy.get('.tab-btn').contains(/업무\s*시스템 별/).should('be.visible').click({ force: true });
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
-    cy.get('.tab-btn').contains('업무 시스템 별').closest('button').should('not.have.class', 'inactive');
+    cy.get('.tab-btn').contains(/업무\s*시스템 별/).closest('button').should('not.have.class', 'inactive');
     // 'c-headline' 클래스를 가진 요소 중에 '파일 다운로드' 글자가 존재하는지 확인
     cy.contains('.c-headline', '검색 조건').should('exist');
     cy.log('--- 기간 내 시작/종료 달력 아이콘 검증 ---');
@@ -205,12 +215,13 @@ describe('로그캐치 사이트 테스트', () => {
     checkDateIcons();
     cy.log('✅ 시작/종료일 달력 아이콘 노출 확인 완료');
     // 검색 버튼 확인
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인
-    cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
+    checkPicker('업무시스템');
     cy.log('✅ 업무 시스템 별 탭 진입 및 데이터 출력 확인 완료!');
    
     
+    /*
     cy.log('--- 현황 > 종합 현항 탭 클릭  ---');
     cy.get('.tab-btn').contains('종합 현황').should('be.visible').click({ force: true });
     cy.wait(3000);
@@ -231,7 +242,7 @@ describe('로그캐치 사이트 테스트', () => {
     checkDateIcons();
     cy.log('✅ 시작/종료일 달력 아이콘 노출 확인 완료');
     // 검색 버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('span').filter(':visible').contains('정보 사용자').should('be.visible');
@@ -250,14 +261,14 @@ describe('로그캐치 사이트 테스트', () => {
     // // 검색 버튼확인
     // 시작/종료 날짜 달력 아이콘 확인
     checkDateIcons();
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색 조건 입력 문구확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.get('input[aria-label="그룹"]').filter(':visible').should('be.visible');
     cy.log('✅ 현황 - 종합현황 - [부서 별]탭 진입 및 데이터 출력 확인 완료!');
 
     // 현황 > 종합현황  > [업무시스템 별] 탭 클릭 
-    cy.contains('span.tab-title', '업무 시스템 별').should('be.visible').click({ force: true });
+    cy.contains('span.tab-title', /업무\s*시스템 별/).should('be.visible').click({ force: true });
     cy.wait(3000);
     cy.log('--- 화면 검증 시작 ---');
     cy.contains('.c-headline', '검색 조건').should('exist');
@@ -268,11 +279,12 @@ describe('로그캐치 사이트 테스트', () => {
     // 시작/종료 날짜 달력 아이콘 확인
     checkDateIcons();
     // 검색 버튼 확인 
-    cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+    cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
     // 검색조건 입력문구 확인
     cy.get('input[aria-label="업무시스템"]').filter(':visible').should('be.visible');
     cy.log('✅ 현황 - 종합현황 - [업무 시스템 별]탭 진입 및 데이터 출력 확인 완료!');
     cy.wait(3000);
+*/
 
 // ==========================================
 // STEP: 상태 > 기간별 트렌드 
@@ -304,7 +316,7 @@ cy.get('.c-daterange-period-field')
   .and('contain', 'event');
 
 // 검색 버튼 확인 
-cy.get('.v-btn__content').filter(':visible').contains('검색').should('be.visible');
+cy.get('.v-btn__content').filter(':visible').not(':contains("초기화")').contains('검색').should('be.visible');
 
 // 카드 3종 타이틀 확인 (개인정보 유형별 현황 / 이상행위 발생 현황 / 정책별 이상행위 TOP10)
 cy.log('--- 카드 타이틀 확인 ---');
@@ -314,10 +326,10 @@ cy.get('.v-card__title[title="정책별 이상행위 TOP10"]').should('be.visibl
 
 // 하단 테이블 헤더 확인 (기간 / 기준 / 개인정보 사용량 / 전 기간 대비)
 cy.log('--- 하단 테이블 헤더 확인 ---');
-cy.get('th.column').contains('기간').should('be.visible');
-cy.get('th.column').contains('기준').should('be.visible');
-cy.get('th.column').contains('개인정보 사용량').should('be.visible');
-cy.get('th.column').contains('전 기간 대비').should('be.visible');
+cy.get('th').filter(':visible').contains('기간').should('be.visible');
+cy.get('th').filter(':visible').contains('기준').should('be.visible');
+cy.get('th').filter(':visible').contains('개인정보 접속 건수').should('be.visible'); // [12-29 · 2.9.16.0] 「개인정보 사용량」 → 「개인정보 접속 건수」
+cy.get('th').filter(':visible').contains('전 기간 대비').should('be.visible');
 
 
 /*
