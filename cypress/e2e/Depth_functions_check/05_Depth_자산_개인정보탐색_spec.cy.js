@@ -97,7 +97,44 @@ const totalOf = (x) => (x.code === 1001 ? 0 : (typeof x.total === 'number' ? x.t
 // ---------- 화면 ----------
 const content = ($b) => $b.find('.v-content__wrap').last();
 const btn = (re) => cy.get('.v-content__wrap').last().find('button, .v-btn').filter((i, e) => shown(e) && re.test(t(e))).first();
-const gear = (aria) => cy.get(`input[aria-label="${aria}"]`).filter(':visible').first().closest('.v-input').find('i').filter((i, e) => /settings|fa-cog/.test(e.className + t(e))).first();
+// [2026-12-30 · 2.9.16.0] 탐색 정책 추가 화면의 「Database」 · 「패턴」 : 톱니 → 창 이 없어지고 선택칸(검색칸 + 체크 목록)으로 바뀜 (12-30 실패 화면)
+const popup = ($b) => $b.find('.menuable__content__active').filter((i, m) => shown(m) && m.querySelector('[role="option"]')).last();
+const options = ($b) => popup($b).find('[role="option"]').toArray().filter(shown).map((el) => ({
+  el,
+  이름: t(el.querySelector('strong') || el),
+  보조: t(el.querySelector('small')),
+  선택: el.getAttribute('aria-selected') === 'true' || [...el.querySelectorAll('i')].some((i) => /^check_box$/.test(i.textContent.trim()))
+}));
+const picked = {}; // 고른 항목의 보조 글자 (유형 · #번호)
+const pickIn = (aria, names) => {
+  const box = () => cy.get(`input[aria-label="${aria}"]`).filter(':visible').first();
+  box().click({ force: true });
+  cy.wait(1500);
+  names.forEach((nm) => {
+    cy.get('body').should(($b) => {
+      const all = options($b).map((o) => o.이름);
+      expect(all.includes(nm), `「${aria}」 목록에 「${nm}」 있음 — 보이는 항목 : ${all.join(', ') || '(없음)'}`).to.eq(true);
+    }).then(($b) => {
+      const o = options($b).find((v) => v.이름 === nm);
+      picked[nm] = o.보조;
+      if (!o.선택) cy.wrap(o.el).click({ force: true });
+    });
+    cy.wait(800);
+  });
+  cy.get('body').then(($b) => note(`선택칸_${aria}`, options($b).slice(0, 20).map((o) => `${o.선택 ? '☑' : '☐'} ${o.이름} ${o.보조}`)));
+  // 닫기 : 열려 있을 때만 Esc → 그래도 열려 있으면 칸을 다시 클릭
+  cy.get('body').then(($b) => { if (popup($b).length) { cy.get('body').type('{esc}', { force: true }); cy.wait(700); } });
+  cy.get('body').then(($b) => { if (popup($b).length) { box().click({ force: true }); cy.wait(700); } });
+};
+// 응답 안에서 이름이 name 인 항목의 id (응답 구조가 화면마다 달라 끝까지 찾음)
+const idOf = (v, name) => {
+  if (!v || typeof v !== 'object') return null;
+  if (!Array.isArray(v) && Object.values(v).includes(name)) {
+    const key = ['id', 'value', 'scanObjectGroupId', ...Object.keys(v).filter((k) => /id$/i.test(k))].find((k) => /^\d+$/.test(String(v[k])));
+    if (key) return Number(v[key]);
+  }
+  return Object.values(v).reduce((a, x) => (a !== null ? a : idOf(x, name)), null);
+};
 const confirmOk = () => cy.get('body').then(($b) => {
   const $ok = $b.find('.v-dialog--active .v-btn').filter((i, e) => shown(e) && /^(확인|예)$/.test(t(e)));
   if ($ok.length) cy.wrap($ok.last()).click({ force: true });
@@ -120,17 +157,10 @@ const go = (path) => {
 // [2026-11-13 1차 실행] 「.v-datatable 첫 표」 로 찾으면 플랜 행을 못 찾아 종료 대기가 5분 내내 반복됨 → probe26 처럼 화면의 모든 표 행에서 이름으로 찾음
 //   (즉시 검사 플랜은 아래 「일정 상세」 표에 나오지 않아 이름이 겹치지 않음)
 const planRows = ($b) => content($b).find('tbody tr').filter((i, e) => shown(e));
-// 탐색 정책 추가 화면 : Database 톱니 → 그룹 펼침 → DB 체크 → 톱니 다시(창 닫힘)
+// 탐색 정책 추가 화면 : Database 선택칸에서 DB 고르기
 const pickDb = () => {
-  gear('Database').click({ force: true });
+  pickIn('Database', [DB_NAME]);
   cy.wait(2000);
-  cy.get('.v-dialog--active').filter(':visible').last().find('.v-list__group__header__append-icon').each(($a) => cy.wrap($a).click({ force: true }));
-  cy.wait(800);
-  cy.get('.v-dialog--active').filter(':visible').last().find('.v-list__tile__title').filter((i, e) => t(e) === DB_NAME).first()
-    .closest('.v-list__tile').find('.v-input--selection-controls__input').first().click({ force: true });
-  cy.wait(2500);
-  gear('Database').click({ force: true });
-  cy.wait(1500);
 };
 
 // ---------- 정리 ----------
@@ -239,16 +269,9 @@ describe('05_Depth_자산_개인정보탐색', () => {
       if (left.length) note('시작정리_남음', left);
     });
 
-    // 추가 화면 → 패턴 그룹 목록 API (설치 기본 패턴 id)
-    mark();
+    // 추가 화면
     btn(/^add$/).click({ force: true });
     cy.wait(3000);
-    waitApi(/object-group\?scanObjectGroupTypeCd=2(&|$)/, '패턴 그룹 목록').then((x) => {
-      const groups = Array.isArray(x.ro) ? x.ro : [];
-      S.patternIds = PATTERNS.map((p) => { const g = groups.find((v) => v.name === p); return g ? g.id : null; });
-      note('패턴그룹', { 전체: groups.map((g) => `${g.id}:${g.name}`), 사용: PATTERNS.map((p, i) => `${p}=${S.patternIds[i]}`) });
-      expect(S.patternIds.every((v) => v !== null), `설치 기본 패턴 ${PATTERNS.join(' · ')}`).to.eq(true);
-    });
     cy.get('input[aria-label="정책명"]').filter(':visible').first().clear({ force: true }).type(NAME, { force: true, delay: 0 });
     cy.get('input[aria-label="설명"]').filter(':visible').first().clear({ force: true }).type('자동화 Depth 탐색 (MariaDB_26, 100행)', { force: true, delay: 0 });
     // 처음엔 Database (0) → DB 고르면 Database (1)
@@ -260,22 +283,18 @@ describe('05_Depth_자산_개인정보탐색', () => {
       const o = (Array.isArray(x.ro) ? x.ro : [])[0] || {};
       note('DB오브젝트_등록전', { 스키마: o.schemaCnt, 테이블: o.tableCnt, 컬럼: o.columnCnt, hasSchema: o.hasSchema });
     });
-    // 패턴 : 톱니 → 두 패턴 체크 → 톱니 다시
-    gear('패턴').click({ force: true });
-    cy.wait(2000);
-    PATTERNS.forEach((p) => {
-      cy.get('.v-dialog--active').filter(':visible').last().find('.v-list__tile__title').filter((i, e) => t(e) === p).first()
-        .closest('.v-list__tile').then(($tile) => {
-          const $c = $tile.find('.v-input--selection-controls__input');
-          cy.wrap($c.length ? $c.first() : $tile).click({ force: true });
-        });
-      cy.wait(800);
-    });
-    gear('패턴').click({ force: true });
-    cy.wait(1500);
-    cy.get('body').should(($b) => {
-      const pat = t($b.find('input[aria-label="패턴"]').filter((i, e) => shown(e)).first().closest('.v-input')[0]);
-      expect(pat, '패턴 칸 = Pattern Korea (+1)').to.match(/Pattern K.*\(\+1\)/);
+    // 패턴 : 선택칸에서 두 패턴 고르기 → 목록 응답에서 설치 기본 패턴 id 확인 (저장 요청과 비교용)
+    mark();
+    pickIn('패턴', PATTERNS);
+    cy.get('body').then(($b) => note('패턴칸', t($b.find('input[aria-label="패턴"]').filter((i, e) => shown(e)).first().closest('.v-input')[0])));
+    cy.then(() => {
+      S.patternIds = PATTERNS.map((p) => {
+        const id = net.slice(mk).reduce((a, x) => (a !== null ? a : idOf(x.ro, p)), null);
+        const no = (String(picked[p] || '').match(/^#(\d+)$/) || [])[1]; // 응답에서 못 찾으면 목록의 「#번호」
+        return id !== null ? id : (no ? Number(no) : net.reduce((a, x) => (a !== null ? a : idOf(x.ro, p)), null));
+      });
+      note('패턴그룹', { 사용: PATTERNS.map((p, i) => `${p}=${S.patternIds[i]}`), 요청: net.slice(mk).map((x) => `${x.m} ${x.st} ${x.url}`.slice(0, 200)) });
+      expect(S.patternIds.every((v) => v !== null), `설치 기본 패턴 ${PATTERNS.join(' · ')} 의 id`).to.eq(true);
     });
     // 저장 → 저장 요청 확인
     mark();
@@ -313,18 +332,11 @@ describe('05_Depth_자산_개인정보탐색', () => {
     mark();
     cy.contains('.v-btn__content', '추가').click({ force: true });
     cy.wait(3000);
+    // [2026-12-30 · 2.9.16.0] 「정책 목록」 이 새 선택칸으로 바뀜 → 목록 요청(POST …/policy-master-list/page)은 칸을 연 뒤에 나감. 정책 유형명은 항목의 작은 글자로 확인
+    pickIn('정책 목록', [PLAN_LABEL]);
     waitApi(/search-condition\/policy-master-list/, '스케줄러 정책 목록').then((x) => {
-      const p = (Array.isArray(x.ro) ? x.ro : []).find((v) => v.policyMid === S.policyMid);
-      expect(p, '스케줄러 정책 목록 API 에 새 탐색 정책').to.exist;
-      note('스케줄러정책', { 유형명: p.policyTypeNm, 유형: p.policyTypeCd });
-      expect(p.policyTypeNm, '정책 유형명').to.eq('DBMS 개인정보 탐색기');
-    });
-    cy.get('input[aria-label="정책 목록"]').filter(':visible').first().click({ force: true });
-    cy.wait(1500);
-    cy.get('.v-menu__content:visible .v-list__tile__title').then(($items) => {
-      const hit = $items.filter((i, e) => t(e) === PLAN_LABEL);
-      expect(hit.length, `정책 목록 항목 「${PLAN_LABEL}」`).to.eq(1);
-      cy.wrap(hit.first()).scrollIntoView().click({ force: true });
+      note('스케줄러정책', { 유형명: picked[PLAN_LABEL], 응답: JSON.stringify(x.ro).slice(0, 600) });
+      expect(picked[PLAN_LABEL], '정책 유형명').to.eq('DBMS 개인정보 탐색기');
     });
     cy.wait(1000);
     cy.get('input[aria-label="플랜 이름"]').filter(':visible').first().clear({ force: true }).type(NAME, { force: true, delay: 0 });

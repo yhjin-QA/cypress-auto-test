@@ -36,7 +36,89 @@ const RANK_LAST = `ls -d /home/logcatch/proc/rank/*/* 2>/dev/null | awk -F/ '{pr
 const RANK_NEW = (before) => `d=$(ls -d /home/logcatch/proc/rank/*/* 2>/dev/null | awk -F/ '$NF+0 > ${before}' | sort -t/ -k7 -n | tail -1); `
   + `[ -n "$d" ] && echo "DIR=$d" && grep -h "Queue flush" $d/log/* 2>/dev/null | head -2; `
   + `[ -n "$d" ] && echo "LAST=$(grep -h '^20' $d/log/*.log 2>/dev/null | tail -1)"`;
+
+// [2026-12-29] test_auto_인사연동 플랜 정리 (0039647 확인 결과 반영)
+//   이 플랜이 「주기 반복」으로 남아 있으면 매일 00:00 에 운영 인사연동 플랜과 함께 실행되어 부서가 매번 새 ID 로 재생성됨
+//   → 시작 전 / 검증 직후 / 중간 실패 시(afterEach) 모두 이 함수로 멈춤 + 삭제. 플랜이 없으면 그냥 통과
+const HR_PLAN = 'test_auto_인사연동';
+let hrPlanCreated = false; // 이번 실행에서 저장한 플랜이 아직 남아 있는지
+const removeHrPlan = (when) => {
+  // 「정책 목록」 표(첫 번째) 안에서만 확인 — 아래 「일정 상세」 표와 섞이지 않게
+  cy.get('.v-datatable').first().then(($table) => {
+    if ($table.find(`tr:contains("${HR_PLAN}")`).length === 0) {
+      cy.log(`⚪ [${when}] ${HR_PLAN} 플랜 없음 → 통과`);
+      return;
+    }
+    cy.log(`🗑️ [${when}] ${HR_PLAN} 플랜 정리`);
+    cy.get('.v-datatable').first().contains('tr', HR_PLAN).then(($row) => {
+      if (!$row.text().includes('활성')) return;
+      // 시작 직후에는 행이 이미 체크되어 있을 수 있음 → 체크되지 않은 경우에만 클릭 (다시 누르면 선택이 풀림)
+      const checked = $row.find('input[role="checkbox"]').first().attr('aria-checked') === 'true';
+      if (!checked) cy.wrap($row).find('.v-input--selection-controls__ripple').click({ force: true });
+      cy.wait(500);
+      cy.get('.v-btn__content').filter((i, e) => /^(중지|폐기)/.test(e.innerText.trim())).first().closest('button').click({ force: true });
+      cy.wait(3000);
+    });
+    // 삭제(휴지통) → 확인
+    cy.get('.v-datatable').first().contains('tr', HR_PLAN).find('.fa-trash').click({ force: true });
+    cy.wait(500);
+    cy.get('.v-dialog').filter(':visible').should('contain', '삭제하시겠습니까?').find('.v-btn').contains('확인').click({ force: true });
+    cy.wait(1000);
+    cy.get('.v-datatable').first().within(() => {
+      cy.contains('tr', HR_PLAN).should('not.exist');
+    });
+  });
+  cy.then(() => { hrPlanCreated = false; });
+};
+
+// [2026-12-30 · 2.9.16.0] 「정책 목록」 선택칸이 새 부품(검색칸 + 체크 목록)으로 바뀜 → 항목이 .v-list__tile__title 이 아니라 [role="option"] 안의 strong
+//   옛 목록과 새 목록을 모두 처리. 「작업 유형」도 같은 함수로 고름 (부품이 바뀌어도 동작하게)
+const shownEl = (e) => !!(e.offsetWidth || e.offsetHeight);
+const oneLine = (e) => (e ? e.textContent : '').replace(/\s+/g, ' ').trim();
+const openedItems = ($b) => $b.find('.menuable__content__active').filter((i, m) => shownEl(m)).find('[role="option"], .v-list__tile__title').toArray()
+  .filter(shownEl).map((el) => ({ el, name: oneLine(el.querySelector('strong') || el) }));
+const pickItem = (label, name) => {
+  const box = () => cy.get(`input[aria-label="${label}"]`).filter(':visible').first();
+  box().click({ force: true });
+  cy.wait(1000);
+  cy.get('body').should(($b) => {
+    const names = openedItems($b).map((o) => o.name);
+    expect(names.includes(name), `「${label}」 목록에 「${name}」 있음 — 보이는 항목 : ${names.join(', ') || '(없음)'}`).to.eq(true);
+  }).then(($b) => {
+    cy.wrap(openedItems($b).find((o) => o.name === name).el).click({ force: true });
+  });
+  cy.wait(1000);
+  // 고른 뒤에도 목록이 열려 있으면 닫기
+  cy.get('body').then(($b) => {
+    if (openedItems($b).length) { cy.get('body').type('{esc}', { force: true }); cy.wait(500); }
+  });
+  // [검증] 선택칸에 고른 값이 들어갔는지 (글자 또는 입력값)
+  cy.get(`input[aria-label="${label}"]`).closest('.v-input').filter(':visible').first().should(($v) => {
+    const shownText = `${oneLine($v[0])} ${$v.find('input').val() || ''}`;
+    expect(shownText, `「${label}」 고른 값`).to.include(name);
+  });
+};
+
+// 확인 창이 떠 있을 때만 「확인」 클릭
+const confirmIfAsked = () => cy.get('body').then(($b) => {
+  const ok = $b.find('.v-dialog').filter((i, e) => shownEl(e)).find('.v-btn').filter((i, e) => shownEl(e) && oneLine(e) === '확인');
+  if (ok.length) cy.wrap(ok.first()).click({ force: true });
+});
+
 describe('로그캐치 사이트 테스트', () => {
+
+  // [2026-12-29] 플랜 저장 뒤 검증 단계에서 실패해도 플랜이 남지 않게 정리 (정상 통과 시에는 이미 삭제되어 동작 안 함)
+  afterEach(() => {
+    if (!hrPlanCreated) return;
+    cy.log('⚠️ 중간 실패 → test_auto_인사연동 플랜 정리');
+    cy.contains('button', /^운영$/).click({ force: true });
+    cy.wait(2000);
+    cy.get('.v-list__tile__title').filter(':contains("실행 플랜")').filter(':visible').click({ force: true });
+    cy.wait(3000);
+    cy.contains('.v-btn__content', '스케줄러').click({ force: true });
+    cy.wait(3000);
+    removeHrPlan('중간 실패 정리');
+  });
   
   it('로그캐치 배포점검목록 동작 체크', () => {
 
@@ -173,48 +255,8 @@ describe('로그캐치 사이트 테스트', () => {
     ///////////////////////////////////////    
 
     //예외처리  test_auto_인사연동 삭제 --------------------------
-    // 1. [조건부 삭제] test_auto_인사연동 정책이 있으면 삭제, 없으면 패스
-    //'정책 목록' 영역 안에서만 검사합니다.
-    cy.get('.v-datatable').first().then(($table) => {
-    // 정책 목록 테이블 내부에 해당 텍스트가 있는지 확인
-    const hasPolicy = $table.find('tr:contains("test_auto_인사연동")').length > 0;
-
-    if (hasPolicy) {
-      cy.log('🗑️ 기존 정책이 발견되었습니다. 삭제를 진행합니다.');
-      
-     // ✅ 활성 상태면 먼저 멈춤 — [2026-11-16] 이전 코드는 test_auto_무결성검사 행을 보고 있어 인사연동 플랜이 「활성」이면 그대로 삭제 시도
-    cy.contains('tr', 'test_auto_인사연동').then(($row) => {
-      const isActive = Cypress.$($row).text().includes('활성');
-      if (isActive) {
-        cy.log('⏹️ test_auto_인사연동 활성 → 멈춤(폐기/중지) 후 삭제');
-        cy.wrap($row).find('.v-input--selection-controls__ripple').click({ force: true });
-        cy.wait(500);
-        cy.get('.v-btn__content').filter((i, e) => /^(중지|폐기)/.test(e.innerText.trim())).first().closest('button').click({ force: true });
-        cy.wait(3000);
-      }
-    });
-      
-      
-      // 삭제 버튼(휴지통) 클릭
-      cy.contains('tr', 'test_auto_인사연동').find('.fa-trash').click({ force: true });
-      cy.wait(500);
-    
-      // 삭제 확인 팝업에서 '확인' 클릭
-      cy.get('.v-dialog').filter(':visible').should('contain', '삭제하시겠습니까?').find('.v-btn').contains('확인').click({ force: true });
-      cy.wait(1000); // 삭제 처리가 서버에 반영될 시간 대기
-
-      // 추가한 정책 삭제 검증코드 
-      // 2. 추가한 정책 삭제 검증코드 (상단 테이블 영역으로 한정)
-      cy.get('.v-datatable').first().within(() => {
-      // 이제 이 안에서는 하단 '일정 상세' 테이블이 간섭하지 못합니다.
-       cy.contains('tr', 'test_auto_인사연동').should('not.exist');
-      });
-    
-    } else {
-      // 정책이 없으면 에러 없이 이 구문을 타고 자연스럽게 통과합니다.
-      cy.log('⚪ 기존 정책이 없습니다. 삭제 단계를 패스합니다.');
-     }
-     });
+    // [조건부 삭제] test_auto_인사연동 플랜이 있으면 멈춤 + 삭제, 없으면 패스
+    removeHrPlan('시작 전');
      
      //-----------------------------------------------------------------------
      //스케줄러 정책 추가
@@ -233,16 +275,10 @@ describe('로그캐치 사이트 테스트', () => {
      // 정책목록 유형 선택하기 - 인사정보 연동기
      //-------------------------------------
      // 정책목록
-     // 1. 먼저 정책 목록 입력창(ComboBox)을 클릭하여 리스트를 펼칩니다.
-     cy.get('input[aria-label="정책 목록"]').should('be.visible').click({ force: true });
-     // 2. 리스트가 애니메이션과 함께 나타나므로 잠시 대기하거나 존재 확인
-     cy.wait(1000); 
-     // 3. 나타난 리스트 항목 중 해당 텍스트를 정확히 찾아 클릭합니다.
+     // 목록을 열어 항목을 고르고 값이 들어갔는지 확인
      // [2026-11-16] 운영 중 인사연동정책(Oracle 172.16.200.16 + Maria) 대신 자동화 전용 auto_인사연동_Maria(Maria .26 만) 사용
      //   Oracle 이 로그인에 응답하지 않으면 태스크가 HikariPool 연결에서 무한 대기 → 자동화가 Oracle 상태에 묶이지 않게 분리
-     cy.contains('.v-list__tile__title', HR_POLICY).should('be.visible').click({ force: true });
-     // 4. [검증] 입력창에 해당 값이 제대로 들어갔는지 확인 (필요 시)
-     cy.get('input[aria-label="정책 목록"]').closest('.v-input').should('contain.text', HR_POLICY);
+     pickItem('정책 목록', HR_POLICY);
 
 
      // '플랜 이름' 입력하기 
@@ -250,15 +286,9 @@ describe('로그캐치 사이트 테스트', () => {
      cy.wait(1000);
      
      // 작업유형 - 주기반복
-     // 작업 유형 입력창을 클릭하여 숨겨진 리스트를 펼칩니다.
-     cy.get('input[aria-label="작업 유형"]').should('be.visible').click({ force: true });     
-     cy.wait(1000);
-     // 펼쳐진 리스트 중에서 '주기 반복' 항목을 정확히 찾아 클릭
-     cy.contains('.v-list__tile__title', '주기 반복').should('be.visible').click({ force: true });
-     cy.wait(1000);
-     // [검증코드] 즉시 검사에서 주기 반복으로 값이 잘 변경되었는지 확인합니다.
-     cy.get('input[aria-label="작업 유형"]').closest('.v-input').should('contain.text', '주기 반복'); 
+     pickItem('작업 유형', '주기 반복');
 
+     cy.then(() => { hrPlanCreated = true; }); // 이후 실패하면 afterEach 에서 삭제
      // '저장'버튼 클릭
      cy.get('.v-btn__content').filter(':visible').contains('저장').last().click({ force: true });
      cy.wait(1000);
@@ -333,6 +363,10 @@ describe('로그캐치 사이트 테스트', () => {
         cy.log('🎉 [HUMANRESOURCE] rank 스케줄러 기동 및 Queue flush 정상 완료까지 검증완료');
       });
     });
+
+    // [2026-12-29] 검증이 끝난 test_auto_인사연동 은 바로 삭제 (남겨 두면 매일 00:00 에 실행됨)
+    //   test_auto_무결성검사 는 「즉시 검사」 라 한 번만 실행됨 → 결과를 볼 수 있게 남겨 두고 다음 수행 때 삭제
+    removeHrPlan('검증 완료');
 //--------------------------------------------------------------------------------------------------------------
 cy.wait(3000);
 
@@ -360,7 +394,7 @@ cy.wait(3000);
         cy.log('⏹️ 활성 상태 감지 → 중지 후 삭제');
         cy.wrap($row).find('.v-input--selection-controls__ripple').click({ force: true });
         cy.wait(500);
-        cy.contains('.v-btn__content', '중지').closest('button').click({ force: true });
+        cy.get('.v-btn__content').filter((i, e) => /^(중지|폐기)/.test(e.innerText.trim())).first().closest('button').click({ force: true });
         cy.get('.v-snack__content', { timeout: 10000 }).should('be.visible');
         cy.get('.v-snack__content', { timeout: 15000 }).should('not.exist');
         cy.wait(1000);
@@ -412,36 +446,31 @@ cy.wait(3000);
      // 정책목록 유형 선택하기 - 무결성 검사사정책
      //-------------------------------------
      // 정책목록
-     // 1. 먼저 정책 목록 입력창(ComboBox)을 클릭하여 리스트를 펼칩니다.
-     cy.get('input[aria-label="정책 목록"]').should('be.visible').click({ force: true });
-     // 2. 리스트가 애니메이션과 함께 나타나므로 잠시 대기하거나 존재 확인
-     cy.wait(1000); 
-     // 3. 나타난 리스트 항목 중 해당 텍스트를 정확히 찾아 클릭합니다.
-     cy.contains('.v-list__tile__title', '[접속이력 무결성 검사] 무결성 검사 정책').should('be.visible').click({ force: true });
-     // 4. [검증] 입력창에 해당 값이 제대로 들어갔는지 확인 (필요 시)
-     cy.get('input[aria-label="정책 목록"]').closest('.v-input').should('contain.text', '[접속이력 무결성 검사] 무결성 검사 정책');
+     // 목록을 열어 항목을 고르고 값이 들어갔는지 확인
+     pickItem('정책 목록', '[접속이력 무결성 검사] 무결성 검사 정책');
 
 
      // '플랜 이름' 입력하기 
      cy.get('input[aria-label="플랜 이름"]').should('be.visible').clear({ force: true }).type('test_auto_무결성검사', { force: true });
      cy.wait(1000);
      
-     // 작업유형 - 주기반복
-     // 작업 유형 입력창을 클릭하여 숨겨진 리스트를 펼칩니다.
-     cy.get('input[aria-label="작업 유형"]').should('be.visible').click({ force: true });     
-     cy.wait(1000);
-     // 펼쳐진 리스트 중에서 '주기 반복' 항목을 정확히 찾아 클릭
-     cy.contains('.v-list__tile__title', '주기 반복').should('be.visible').click({ force: true });
-     cy.wait(1000);
-     // [검증코드] 즉시 검사에서 주기 반복으로 값이 잘 변경되었는지 확인합니다.
-     cy.get('input[aria-label="작업 유형"]').closest('.v-input').should('contain.text', '주기 반복'); 
+     // 작업유형 - 즉시 검사 (화면 기본값)
+     // [2026-12-30] 「주기 반복」 → 「즉시 검사」 (사용자 의견) : 「시작」 으로 한 번만 실행, 매일 00:00 에 반복 실행되지 않음
+     //   07_2_Depth_보관_접속기록무결성_점검확인 은 운영 플랜 「무결성 검사 정책」(주기 반복 · 매일 02:00) 으로 확인하므로 영향 없음
+     cy.get('input[aria-label="작업 유형"]').closest('.v-input').filter(':visible').first().then(($v) => {
+       if (!`${oneLine($v[0])} ${$v.find('input').val() || ''}`.includes('즉시 검사')) pickItem('작업 유형', '즉시 검사');
+     });
+     cy.get('input[aria-label="작업 유형"]').closest('.v-input').filter(':visible').first().should(($v) => {
+       expect(`${oneLine($v[0])} ${$v.find('input').val() || ''}`, '「작업 유형」 값').to.include('즉시 검사');
+     });
 
      // '저장'버튼 클릭
      cy.get('.v-btn__content').filter(':visible').contains('저장').last().click({ force: true });
      cy.wait(1000);
+     confirmIfAsked();
 
       //스케줄러 정책목록에 test_auto_무결성검사 정책이 잘 추가되었는지 검증하는 코드 
-     cy.get('tbody').contains('tr', 'test_auto_무결성검사').should('be.visible');
+     cy.get('tbody').contains('tr', 'test_auto_무결성검사').should('be.visible').and('contain', '즉시 검사');
 
 
      ///////////////////////////////////////////////////////////
@@ -461,6 +490,8 @@ cy.wait(3000);
     // [2026-11-16] 「시작」 응답(POST /logcatch/task/execute)이 10~15초를 넘길 때가 있어(같은 날 2회) 요청 응답을 최대 90초 기다린 뒤 안내 확인
     cy.intercept('POST', '**/logcatch/task/execute').as('taskExec');
     cy.contains('.v-btn__content', '시작').closest('button').should('not.be.disabled').click({ force: true });
+    cy.wait(1000);
+    confirmIfAsked();
     cy.wait('@taskExec', { timeout: 90000 }).then((x) => {
       cy.log(`⏱️ task/execute 응답 ${x.response && x.response.statusCode}`);
       expect(x.response && x.response.statusCode, '시작(task/execute) 응답').to.eq(200);
@@ -475,7 +506,12 @@ cy.wait(3000);
     // [최종 확인] 등록했던 이름인 @targetRow2을 사용하여 상태를 확인
     //cy.get('@targetRow2').should('contain', '활성').and('be.visible');
     // 별명 대신 직접 다시 찾아서 '활성' 상태 검증 (가장 안전한 방법)
-    cy.contains('tr', 'test_auto_무결성검사').should('be.visible').and('contain', '활성');
+    // 「즉시 검사」 는 빨리 끝나면 「활성」 이 이미 사라지고 시작 · 종료 시간이 찍혀 있을 수 있음 → 둘 다 허용
+    cy.contains('tr', 'test_auto_무결성검사').should('be.visible').should(($r) => {
+      const row = oneLine($r[0]);
+      const ended = (row.match(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/g) || []).length >= 2;
+      expect(/활성/.test(row.replace(/비활성/g, '')) || ended, `시작 뒤 「활성」 또는 종료 시간 있음 — ${row.slice(0, 200)}`).to.eq(true);
+    });
     
 
     // 2. 스케줄러가 백그라운드에서 실행되고 로그 파일을 생성할 때까지 충분히 대기 
@@ -556,17 +592,7 @@ cy.wait(3000);
     // });
 
  
-    // // 운영 > 실행 플랜  > "실시간 모니터링" 탭을 클릭
-    // cy.log('--- 실시간 모니터링 탭 클릭 ---');
-    // cy.contains('.v-btn__content', '실시간 모니터링').should('be.visible').click({ force: true });
-    // cy.wait(3000);
-    // cy.log('--- 화면 검증 시작 ---');
-    // cy.contains('.c-headline', '탐색 실시간 모니터').should('exist');
-    // // > 아이콘확인
-    // cy.get('.sub-title-icon.fa-angle-right').should('be.visible')
-    //  // 설명: 'sub-title-title' 클래스를 가진 요소 중 '진행 중인 탐색'이라는 글자가 포함된 요소 확인
-    // cy.contains('.sub-title-title', '진행 중인 탐색').should('be.visible');
-    // cy.log('✅ 운영 - 실행플랜 - [실시간 모니터링] 출력 확인 완료 ');
+
 
    
     // ==========================================
